@@ -186,6 +186,8 @@ CMD_MIXER_SELECT_TRACK = "mixer_select_track"          # mixer.setTrackNumber + 
 CMD_UI_STATE = "ui_state"                              # focused form caption + active selections
 CMD_FOCUS_PLAYLIST = "focus_playlist"                  # ui.showWindow(widPlaylist) + focus
 CMD_SET_LOOP_MODE = "set_loop_mode"                    # transport.getLoopMode / setLoopMode (PAT vs SONG)
+CMD_CHANNEL_GET_PITCH = "channel_get_pitch"            # channels.getChannelPitch
+CMD_CHANNEL_SET_PITCH = "channel_set_pitch"            # channels.setChannelPitch
 
 
 # ---------------------------------------------------------------------------

@@ -21,6 +21,7 @@ from pathlib import Path
 from .protocol import (
     CMD_MIXER_GET_TRACK,
     CMD_CHANNEL_GET,
+    CMD_CHANNEL_GET_PITCH,
     CMD_MIXER_LIST_TRACKS,
     CMD_CHANNEL_LIST,
     CMD_PLUGIN_GET_PARAM,
@@ -159,6 +160,8 @@ def take_snapshot(bridge, scope):
         return bridge.call(CMD_MIXER_GET_TRACK, {"index": int(arg)})
     if kind == "channel":
         return bridge.call(CMD_CHANNEL_GET, {"index": int(arg)})
+    if kind == "channel_pitch":
+        return bridge.call(CMD_CHANNEL_GET_PITCH, {"channel": int(arg)})
     if kind == "plugin_param":
         track, slot, idx = (int(x) for x in arg.split(":"))
         return bridge.call(CMD_PLUGIN_GET_PARAM,
@@ -561,6 +564,7 @@ def _restore_expectation(restore, before):
         "set_tempo": ("bpm",),
         "pattern_rename": ("name",),
         "pattern_select": ("current",),
+        "channel_set_pitch": ("pitch_norm",),
     }
     for target in ("mixer", "channel"):
         for command, field in (("volume", "vol_norm"), ("pan", "pan"),

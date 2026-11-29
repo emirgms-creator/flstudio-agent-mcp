@@ -668,6 +668,58 @@ def _h_channel_set_pan(p):
     return {"channel": c, "pan": _nz(round(channels.getChannelPan(c), 4))}
 
 
+def _h_channel_get_pitch(p):
+    """Read channel pitch (normalized -1..1 + range in semitones if exposed)."""
+    c = int(p["channel"])
+    if not hasattr(channels, "getChannelPitch"):
+        return {"ok": False, "error": "channels.getChannelPitch unavailable"}
+    try:
+        norm = float(channels.getChannelPitch(c))
+    except Exception as e:
+        return {"ok": False, "error": "getChannelPitch: %s" % e}
+    rng = 2
+    try:
+        rng = int(channels.getChannelPitch(c, 2)) or 2
+    except Exception:
+        rng = 2
+    return {
+        "ok": True,
+        "channel": c,
+        "pitch_norm": _nz(round(norm, 5)),
+        "range_semitones": rng,
+        "semitones": _nz(round(norm * rng, 3)),
+    }
+
+
+def _h_channel_set_pitch(p):
+    """Set channel pitch via normalized (-1..1) or semitones."""
+    c = int(p["channel"])
+    if not hasattr(channels, "setChannelPitch"):
+        return {"ok": False, "error": "channels.setChannelPitch unavailable"}
+    rng = 2
+    try:
+        rng = int(channels.getChannelPitch(c, 2)) or 2
+    except Exception:
+        rng = 2
+    if "semitones" in p and p["semitones"] is not None:
+        val = float(p["semitones"]) / float(rng)
+    else:
+        val = float(p.get("value", 0.0))
+    val = max(-1.0, min(1.0, val))
+    try:
+        channels.setChannelPitch(c, val)
+    except Exception as e:
+        return {"ok": False, "error": "setChannelPitch: %s" % e}
+    after = float(channels.getChannelPitch(c))
+    return {
+        "ok": True,
+        "channel": c,
+        "pitch_norm": _nz(round(after, 5)),
+        "range_semitones": rng,
+        "semitones": _nz(round(after * rng, 3)),
+    }
+
+
 def _h_channel_set_mute(p):
     c = int(p["channel"])
     if bool(channels.isChannelMuted(c)) != bool(p["state"]):
@@ -1722,6 +1774,8 @@ _HANDLERS = {
     "mixer_set_name": _h_mixer_set_name,
     "channel_set_volume": _h_channel_set_volume,
     "channel_set_pan": _h_channel_set_pan,
+    "channel_get_pitch": _h_channel_get_pitch,
+    "channel_set_pitch": _h_channel_set_pitch,
     "channel_set_mute": _h_channel_set_mute,
     "channel_set_solo": _h_channel_set_solo,
     "plugin_list": _h_plugin_list,

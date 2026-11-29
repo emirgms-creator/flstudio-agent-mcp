@@ -600,14 +600,34 @@ def register(mcp: FastMCP) -> None:
             "routing": routing_res,
         }
 
-    @mcp.tool(annotations={"title": "Export project to WAV (Ctrl+R) and analyze mix", **_WR})
+    @mcp.tool(annotations={"title": "Analyze rendered audio master (LUFS, True Peak, Stereo, 5-band)", **_RO})
+    def fl_analyze_master(
+        path: Annotated[str, Field(description="Path to a rendered WAV/FLAC/MP3 audio file.")],
+        genre: Annotated[
+            Literal["trap", "drill", "boombap", "lofi", "afro", "pop", "general"],
+            Field(description="Target genre for loudness/spectral reference checks."),
+        ] = "trap",
+    ) -> dict:
+        """Run ITU-R BS.1770-4 Integrated LUFS, 4x True Peak (dBTP), stereo phase correlation, and 5-band spectral analysis on an audio file."""
+        from ..music.mastering_analysis import analyze_master
+
+        try:
+            return analyze_master(path, genre=genre)
+        except Exception as e:
+            return {"ok": False, "error": f"{type(e).__name__}: {e}"}
+
+    @mcp.tool(annotations={"title": "Export project to WAV (Ctrl+R) and analyze master", **_WR})
     def fl_export_wav(
         output_path: Annotated[str, Field(description="Absolute target .wav path, e.g. 'C:\\Users\\Bekir\\Desktop\\beat.wav'.")],
         timeout_seconds: Annotated[int, Field(ge=10, le=300, description="Max seconds to wait for render completion.")] = 120,
-        analyze: Annotated[bool, Field(description="Run loudness, clipping, and spectral mix analysis on the rendered WAV.")] = True,
+        analyze: Annotated[bool, Field(description="Run LUFS, True Peak, stereo, and 5-band spectral mastering analysis on the rendered WAV.")] = True,
         song_mode: Annotated[bool, Field(description="Ensure FL Studio is in SONG (Playlist) mode before exporting. Default True.")] = True,
+        genre: Annotated[
+            Literal["trap", "drill", "boombap", "lofi", "afro", "pop", "general"],
+            Field(description="Target genre for mastering analysis feedback."),
+        ] = "trap",
     ) -> dict:
-        """Trigger FL Studio's Wave file export (Ctrl+R), save to `output_path`, and optionally analyze the mix."""
+        """Trigger FL Studio's Wave file export (Ctrl+R), save to `output_path`, and optionally run full mastering analysis."""
         preview = safety.preview_write(
             tool="export_wav",
             params={
@@ -615,6 +635,7 @@ def register(mcp: FastMCP) -> None:
                 "timeout_seconds": timeout_seconds,
                 "analyze": analyze,
                 "song_mode": song_mode,
+                "genre": genre,
             },
         )
         if preview is not None:
@@ -689,47 +710,9 @@ def register(mcp: FastMCP) -> None:
         }
         if analyze:
             try:
-                import numpy as np
-                import soundfile as sf
+                from ..music.mastering_analysis import analyze_master
 
-                data, sr = sf.read(str(out), always_2d=True)
-                mono = data.mean(axis=1)
-                peak = float(np.max(np.abs(data)))
-                rms = float(np.sqrt(np.mean(mono ** 2)))
-                peak_db = round(20.0 * np.log10(max(peak, 1e-12)), 2)
-                rms_db = round(20.0 * np.log10(max(rms, 1e-12)), 2)
-                clipped_samples = int(np.sum(np.abs(data) >= 0.999))
-
-                # 3-band spectral energy (Low <200Hz, Mid 200-4000Hz, High >4000Hz)
-                spec = np.abs(np.fft.rfft(mono)) ** 2
-                freqs = np.fft.rfftfreq(len(mono), d=1.0 / sr)
-                total_e = float(np.sum(spec)) + 1e-12
-                low_pct = round(100.0 * float(np.sum(spec[freqs < 200.0])) / total_e, 1)
-                mid_pct = round(100.0 * float(np.sum(spec[(freqs >= 200.0) & (freqs < 4000.0)])) / total_e, 1)
-                high_pct = round(100.0 * float(np.sum(spec[freqs >= 4000.0])) / total_e, 1)
-
-                notes = []
-                if clipped_samples > 0 or peak_db >= -0.1:
-                    notes.append(f"Clipping detected ({clipped_samples} samples, peak {peak_db} dBFS). Pull tracks down for -1 dB headroom.")
-                elif peak_db < -6.0:
-                    notes.append(f"Quiet master peak ({peak_db} dBFS). Plenty of headroom for mastering.")
-                if low_pct > 75.0:
-                    notes.append(f"Very heavy sub/low end ({low_pct}% <200Hz). Check Kick/808 clash and high-pass melody/pad.")
-                if high_pct < 2.0:
-                    notes.append(f"Dark top end ({high_pct}% >4kHz). Consider boosting HiHat/Pluck air.")
-                if not notes:
-                    notes.append("Healthy peak headroom and balanced 3-band spectral distribution.")
-
-                result["analysis"] = {
-                    "duration_sec": round(len(mono) / float(sr), 2),
-                    "sample_rate": int(sr),
-                    "peak_db": peak_db,
-                    "rms_db": rms_db,
-                    "crest_factor_db": round(peak_db - rms_db, 2),
-                    "clipped_samples": clipped_samples,
-                    "spectral_pct": {"low_lt_200hz": low_pct, "mid_200_4khz": mid_pct, "high_gt_4khz": high_pct},
-                    "mix_notes": notes,
-                }
+                result["analysis"] = analyze_master(str(out), genre=genre)
             except Exception as e:
                 result["analysis_error"] = f"{type(e).__name__}: {e}"
         return result
