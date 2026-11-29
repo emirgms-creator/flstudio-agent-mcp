@@ -1,158 +1,99 @@
 ---
 name: flstudio-production
-description: Use this skill whenever the user wants to control FL Studio from Claude — write or trigger drum patterns, set tempo, change mixer levels, write notes to the Piano Roll, build a house/raga/kuthu arrangement, reuse a recorded MIDI as the motif, or troubleshoot the FLStudioMCP bridge (notes not appearing, notes on the wrong bar or channel, hotkey not firing). Trigger on FL Studio, FL, Fruity Loops, FLStudioMCP, "FL-il pannu", music production via Claude. ALWAYS use the fl-studio MCP server tools — never instruct the user to perform the change manually if a tool exists.
+description: Use this skill whenever the user wants an AI assistant to produce beats, mix, master, compose melodies/chords/drums, load samples or stock plugins, arrange Playlist clips, export/analyze WAV masters, or troubleshoot FL Studio through flstudio-agent-mcp. Trigger on FL Studio, FL, Fruity Loops, FLStudioMCP, beat production, trap/drill/boombap/lofi/afro beat, mixing, mastering, LUFS, sidechain, piano roll, or step sequencer. ALWAYS use the MCP tools rather than asking the user to click manually when a tool exists.
 ---
 
-# FL Studio production skill
+# FL Studio Production & Autonomous Beat Skill (`flstudio-agent-mcp`)
 
-This is the orchestration layer for the fl-studio MCP server. Deep detail lives
-in `references/`.
+This skill orchestrates the `flstudio-agent-mcp` server for end-to-end music production, mixing, mastering, and hands-off beat making.
 
-## Before you act
+## 1. Session Startup & Mode Awareness
 
-1. Call `fl_ping` once at the start of every session. If `status` is not
-   `READY`, stop and tell the user the `next` step it returns (for example:
-   open FL Studio and load a project, or run `fl-studio-mcp setup`). Do not
-   retry blindly.
-2. Read `references/limits.md` (and the README's Limitations section) so you
-   don't promise things the FL API can't deliver (no plugin loading, no audio
-   loading, no rendering, no note readback).
-3. If the user is going to write Piano Roll notes, FL Studio must be the
-   focused window, and the user must run `MCP Apply` once from the Piano roll's
-   Scripting menu this session. Warn them once at the start.
+1. **Always call `fl_ping` first.** If `status != "READY"`, stop and give the user the exact `next` step returned (do not loop retries).
+2. **Compact Mode (Default — 22 tools):** The server exposes 22 domain tools (`fl_ping`, `fl_status`, `fl_transport`, `fl_safety`, `fl_mixer`, `fl_channel`, `fl_routing`, `fl_mix_doctor`, `fl_mix_intent`, `fl_plugin`, `fl_library`, `fl_pattern`, `fl_steps`, `fl_piano_roll`, `fl_playlist`, `fl_arranger`, `fl_samples`, `fl_beat_workspace`, `fl_stock_loader`, `fl_audio`, `fl_export`, `fl_ui`) that dispatch to all 121 capabilities via `(action, params)`. If `FLSTUDIO_MCP_TOOL_MODE=full` is set, individual `fl_*` tools are exposed directly.
+3. **One-Time Note-Bridge Arm:** Before the first Piano Roll write in a new FL session, `MCP_Apply` must be run once from FL's **Piano Roll → Tools → Scripting → MCP → MCP Apply**. Once armed, `fl_piano_roll` automatically selects the target channel and triggers the script.
 
-## Tool selection
+---
 
-| User intent | Tools |
-|---|---|
-| Tempo, play, stop | `fl_set_tempo`, `fl_play`, `fl_stop`, `fl_toggle_play` |
-| Where are we in the song | `fl_get_song_position`, `fl_get_project_state` |
-| Drum patterns | `fl_set_step_grid`, `fl_get_step_grid` — NOT the Piano Roll |
-| Mixer levels | `fl_set_mixer_volume`, `fl_set_mixer_pan` |
-| Melody in a raga | `fl_write_raga_melody`, which writes through the Piano Roll bridge |
-| Chords / progression | `fl_write_raga_chords`, `fl_write_piano_roll_notes` |
-| Quantise notes already recorded | `fl_quantize_pattern` (needs the armed bridge) |
-| Read a plugin's knobs | `fl_plugin_list`, `fl_plugin_get_params` (names + normalised 0..1 values) |
-| Change one knob | `fl_plugin_set_param` — answers `verified` / `attempts`; a `hint` means FL refused the value |
-| Change several knobs of one plugin | `fl_plugin_set_params` — one paced burst, ONE undo step; prefer it over repeating the single tool |
-| Read / step a plugin's presets | `fl_plugin_preset` — `info` is a read; `next`/`prev` have NO rollback (FL cannot set a preset) |
-| FL's own undo | `fl_undo` — one step outside the rollback layer; warn the user it can cancel a rollback |
-| What names does an FL module expose | `fl_api_probe` — read-only, names only, filterable |
-| List / pick / rename patterns | `fl_pattern_list` (paginated), `fl_pattern_select`, `fl_pattern_rename` — select/rename are one rollback step each |
-| How long is a pattern | `fl_pattern_get_length` — beats (FL's native unit) + derived bars/ticks via the project PPQ |
-| Read a track / channel color | `fl_get_track_color`, `fl_get_channel_color` — FL quantizes some set colors |
-| See FL on screen / debug visually | `fl_screenshot` — captures FL's window only; PNG path to Read back (see «Debugging with screenshots») |
-| Sections | `fl_arrange_add_marker`, `fl_arrangement_markers`, `fl_playlist_*` |
+## 2. End-to-End Autonomous Beat Production Playbook (Windows)
 
-Pattern writes return `verified` from an independent readback. If `ok` is false,
-inspect the error and state before continuing. Failed undo returns
-`recovery_retained: true`; the original recovery record stays available for a
-retry. Full pattern names that exceed the MIDI budget are rejected rather than
-truncated, so a list entry with `trunc: true` may not support a full-name read or
-write. Undo never restores a shortened name.
+Follow this exact sequence when asked to build a beat from scratch without manual intervention:
 
-### Plugin parameter recipe
+### Step A — Workspace Setup (1 Call, Trial & Full Safe)
+- Inspect available genres if needed: `fl_beat_workspace(action="list_templates")`.
+- Run `fl_beat_workspace(action="setup", params={"genre": "trap" | "drill" | "boombap" | "lofi" | "afro", "bpm": <bpm>, "route_buses": true, "setup_silent_sidechain": true})`.
+  - Sets BPM, renames & color-codes 10 Mixer tracks (Kick, Snare, Hats, Perc, 808, Melodies, Drum Bus 10, Melody Bus 11), disconnects routed channels from Master into their Bus, and creates a **0% silent Kick (1) → 808 (5) sidechain route** (`level=0.0`).
 
-Trust `verified`, not the request. Measured on FL 26 with Fruity Parametric
-EQ 2: levels and gains take an arbitrary 0..1 value; stepped parameters
-(filter types, orders, selectors) snap to their own grid, so an off-grid
-request comes back `verified: false` with the snapped value in `after`; some
-parameters (band widths) ignore writes entirely. An open plugin window
-(pickup mode) did not block script writes in our test. Values are the
-normalised 0..1 domain shown by `fl_plugin_get_params` — read the display
-string (`3.6dB`, `500Hz`) to know what a value means, and prefer
-`fl_plugin_set_params` for 2+ knobs (one undo step).
+### Step B — Drum Samples & Instruments
+- Discover stock samples on disk (version-agnostic across FL 2024–2027+):
+  `fl_samples(action="list", params={"role": "kick" | "808" | "snare" | "clap" | "closed_hat" | "open_hat" | "perc" | "fx", "query": "...", "limit": 15})`.
+- Load samples into Channel Rack & route to Mixer:
+  `fl_samples(action="load", params={"sample_path": "<path>", "mixer_track": 1, "name": "Kick", "color": "red"})`.
+- Load stock synths (`FLEX`, `Sytrus`, `FL Keys`, `3x Osc`) onto melody tracks:
+  `fl_stock_loader(action="add_instrument", params={"plugin_name": "FLEX", "mixer_track": 6})`.
+- Tune 808 or one-shot pitch to the song key (reversible):
+  `fl_channel(action="pitch", params={"channel": 4, "semitones": <offset>})`.
 
-### Debugging with screenshots
+### Step C — Patterns, Drums & Melodies
+- Create and name section patterns: `fl_pattern(action="new", params={"name": "DRUMS_MAIN"})` or clone variations with `fl_pattern(action="clone", params={"src": 1, "new_name": "DRUMS_DROP"})`.
+- **Drums:** Use `fl_steps(action="set", params={"channel": 0, "pattern": "x...x...x...x...", "length": 16})` (up to 64 steps = 4 bars) for punchy step-sequencer grooves; use `fl_piano_roll` for hi-hat rolls (1/32, triplets) and velocity dynamics.
+- **808 & Melodies:** Call `fl_piano_roll(action="write", params={"channel": <idx>, "mode": "replace", "notes": [{"pitch": 41, "time_bars": 0.0, "length_bars": 0.75, "velocity": 0.9, "porta": false}, ...]})`.
+  - Passing `channel` automatically calls `CMD_CHANNEL_SELECT(open_piano_roll=True)` with an `F7` fallback and aborts if channel selection fails.
+  - `time_bars` and `length_bars` are in **4/4 bars** (`0.25` = 1 beat, `0.0625` = 1/16). Set `"porta": true` for Trap/Drill 808 slides.
+  - For scale/raga melodies or chords, use `fl_piano_roll(action="write_melody" | "write_chords", ...)`.
 
-`fl_screenshot()` captures **FL Studio's window only** — on macOS via
-`screencapture -l <CGWindowID>` (CoreGraphics through ctypes; it is FL's own
-content even if the window is covered or on another Space), on Windows the
-FL window rect through pyautogui. Ask for `whole_screen=true` if you really
-need the entire display; never assume the screen is captured, because the
-assistant would then also receive unrelated windows. It is for **agent
-debugging** — checking a plugin window, the hint bar, or whether FL is
-focused — not part of the music workflow. It returns
-`{ok, target, path, width, height}` with `target` = window/screen/region and
-a PNG path (default `~/.flstudio-mcp/shots/<timestamp>.png`, auto-cleaned
-after 7 days); Read that path to see the image. `region=[x, y, w, h]`
-crops in LOGICAL points
-(the coordinates pyautogui clicks in), never PNG pixels: on retina the PNG
-is 2x the logical screen (measured E-0 Q5: 1710x1107 logical → 3420x2214
-px), so `logical = px / (png_width / logical_width)` — measure that ratio
-per display, don't hardcode 2.0. No Screen Recording permission? The tool
-returns `ok: false` with a hint toward System Settings → Privacy & Security
-→ Screen Recording.
+### Step D — FX Chains, Distortion & Silent Sidechain
+- Load effects onto Mixer tracks: `fl_stock_loader(action="add_effect", params={"track": 5, "plugin_name": "Fruity Fast Dist"})`, `Fruity Limiter`, `Fruity Parametric EQ 2`, `Fruity Reeverb 2`, `Fruity Soft Clipper`.
+- Apply calibrated, reversible mixing intents:
+  - `fl_mix_intent(action="eq", params={"track": 11, "slot": 0, "intent": "high_pass", "intensity": 0.7})`
+  - `fl_mix_intent(action="distortion", params={"track": 5, "slot": 0, "style": "warm" | "punchy" | "aggressive", "amount": 0.45})`
+  - `fl_mix_intent(action="compression" | "reverb" | "delay", ...)`
+- Configure Kick → 808 sidechain compression on Fruity Limiter:
+  `fl_routing(action="setup_sidechain", params={"source_track": 1, "target_track": 5, "amount": 0.55})`.
+- For third-party VSTs (Serum, Vital, FabFilter), use `fl_plugin(action="overview")` → `calibrate` → `set_value` or `intent`.
 
-## Piano roll note bridge — the five rules
+### Step E — Calibrated Playlist Arrangement (Including 64–128 Bar Songs)
+1. Check calibration: `fl_arranger(action="get_calibration")`. If uncalibrated, take `fl_ui(action="screenshot")` and run `fl_arranger(action="calibrate", ...)`.
+2. **Always preview first** with `dry_run: true` and inspect the crosshair overlay PNG:
+   `fl_arranger(action="build_arrangement", params={"clips": [{"pattern": 1, "track": 1, "start_bar": 1, "repeat_count": 4, "pattern_bars": 4}, ...], "dry_run": true})`.
+3. Run with `dry_run: false`. Bounds checking prevents ever clicking outside the FL Studio window.
+4. For long songs beyond the visible viewport, shift the bar window with `fl_arranger(action="scroll", params={"offset_bars": 32, "send_wheel_notches": ...})`.
+5. Remove mistaken clips with `fl_arranger(action="delete_clip", params={"track": 1, "bar": 9})`.
+6. Mark song sections with `fl_pattern(action="add_marker", params={"bar": 9, "name": "HOOK"})`.
 
-Note writes are blind (the API cannot read notes back). The server generates
-`MCP_Apply.pyscript`, overwrites it, and presses FL's "Run last script again".
-`references/note-bridge.md` has the mechanics and a 60-second verification.
+### Step F — Export & Closed-Loop Mastering Analysis
+1. Export full song in `SONG` mode with automatic mastering diagnostics:
+   `fl_export(action="wav", params={"output_path": "C:\\Users\\...\\beat.wav", "genre": "trap", "song_mode": true, "analyze": true})`.
+2. Inspect the returned **ITU-R BS.1770-4** report (`integrated_lufs`, `short_term_max_lufs`, `true_peak_dbtp`, `stereo.phase_correlation`, `spectral_5band_pct`, `mix_notes`):
+   - **True Peak > -0.5 dBTP or clipping:** Lower Master limiter ceiling or trim hot bus faders via `fl_mixer(action="volume")`.
+   - **Too quiet for genre (e.g. Trap < -11 LUFS):** Push Master Soft Clipper / Limiter or raise bus levels.
+   - **Phase correlation < 0.2:** Narrow stereo width / reduce reverb on low-end tracks.
+   - **Sub+Bass > 78%:** Tighten Kick→808 sidechain and raise Melody Bus high-pass.
+   - **Air < 1.5%:** Add high-shelf air EQ on Melody Bus or raise Hi-Hats.
+3. To analyze any existing file offline without touching FL: `fl_audio(action="analyze_master", params={"path": "...", "genre": "trap"})`.
+4. Save the project: `fl_export(action="save_project")`.
 
-1. **`time_bars` = FL bars, and the template's `score.PPQ * 4` is correct.**
-   Never hand-edit that scaling. `score.PPQ` is pulses per *quarter* (96 on FL
-   26.1.7); dividing by 4 squeezes a whole phrase into bar 1.
-2. **A write lands on the channel whose Piano roll is OPEN**, not the `channel=`
-   you pass. Ask the user to click the channel row in the Channel Rack, confirm
-   the `Piano roll - <name>` title in a screenshot, then write all patterns for
-   that channel before switching.
-3. **Never `mode="replace"` on an unconfirmed channel** — it clears that
-   channel's notes in the pattern. Export the live take as `.mid` before
-   rewriting it.
-4. **Verify with the script and the ruler.** `grep '^NOTES' MCP_Apply.pyscript`
-   is the ground truth of what will be written (tool echoes truncate); a
-   screenshot showing the Piano roll title plus the bar ruler answers both
-   "which channel" and "where on the timeline". Pattern length is not a
-   reliable check.
-5. **Phrase length = drum grid length = playlist clip length.** Read the grid
-   with `fl_get_step_grid(channel, length=64)` (it can be 64 steps = 4 bars).
-   The API cannot create or resize clips, so tell the user the exact bar and
-   length to drag.
+---
 
-If notes never land on macOS with a non-Latin keyboard layout, the trigger's
-`keystroke "y"` is resolved through the layout; send `key code 16` instead:
+## 3. Mixing & Audio-to-MIDI Workflows
 
-```bash
-osascript -e 'tell application id "com.image-line.flstudio" to activate' \
-  -e 'delay 0.4' \
-  -e 'tell application "System Events" to key code 16 using {command down, option down}'
-```
+- **Mix Doctor (Full-Song Accurate):** Prefer peak watch over a 1.2s snapshot:
+  `fl_mix_doctor(action="watch_start")` → `fl_transport(action="play")` → let chorus/drop play → `fl_mix_doctor(action="watch_stop")` → `fl_mix_doctor(action="gain_stage")` → apply approved trims via `fl_mix_doctor(action="apply_fix")`.
+- **Reference Comparison:** `fl_mix_doctor(action="reference_match", params={"reference_audio_path": "..."})`.
+- **Audio-to-MIDI:** `fl_audio(action="analyze" | "extract_melody" | "extract_chords" | "extract_drums", ...)`.
 
-Synthetic `click at` does not reach FL at all — see
-`references/troubleshooting.md`.
+---
 
-## Working rhythm
+## 4. Safety Rules, Platform Differences & Troubleshooting
 
-1. Agree the target: genre, tempo, sections, and how many bars each.
-2. Read the project first (`fl_get_project_state`, `fl_get_channel_state`,
-   `fl_get_mixer_state`, `fl_get_channel_routing`).
-3. Fix the section map and phrase length, add markers, read the drum grid.
-4. Write drums (step sequencer) → bass → chords → motif, one channel at a time,
-   verifying after the first write to each new channel.
-5. Play it and check levels; propose one change at a time. Use
-   `fl_rollback_last_change` for API edits, and say plainly that clips, clip
-   length and bouncing are the user's to drag.
-
-Arrangement shape, MIDI motifs and sectioning: `references/arrangement.md`.
-
-## When something fails
-
-- `FLNotRunning` → bridge is healthy, FL is not. Ask user to open FL.
-- `FLTimeout` → controller is loaded but stalled. Ask user to re-select
-  FLStudioMCP in MIDI Settings.
-- `FLCommandFailed` with `code=client` → bad input. Show the user what was
-  wrong and ask for a correction.
-- `FL_BUSY` → a dialog is open (the welcome screen counts). Ask the user to
-  close it; do not retry in a loop.
-- Anything that looks like "notes in the wrong place / wrong channel / missing"
-  → `references/troubleshooting.md`.
-
-## References
-
-- `references/note-bridge.md` — pyscript mechanics, time scaling, triggers,
-  channel targeting, batch generation.
-- `references/arrangement.md` — phrase/grid/clip alignment, MIDI motifs,
-  sectioning, channel routing.
-- `references/limits.md` — what the API cannot do, and how to say it.
-- `references/troubleshooting.md` — symptom → cause → fix table.
+- **Trust `verified`, never assumptions:** Stepped FL plugin params snap to discrete values; report what `after` actually holds. Prefer `fl_plugin(action="set_params")` for multi-knob edits (single paced undo unit).
+- **Dry-run & Rollback:** Toggle preview mode with `fl_safety(action="dry_run", params={"enabled": true})`. Undo the last write with `fl_safety(action="rollback")` (project-bound, never touches another project). Warn before using `fl_safety(action="undo")` (FL's native undo sits outside the rollback log).
+- **Platform honesty:**
+  - **Windows:** Full API + bounded UI automation (`fl_samples(load)`, `fl_stock_loader`, `fl_channel(route_to_mixer)`, `fl_arranger`, `fl_export(wav)`).
+  - **macOS:** All FL API mixing, plugin, pattern, step-grid, and Piano Roll tools work natively; UI-only loaders, Playlist clip placement, and WAV export stay manual.
+- **FL Studio Trial:** Trial cannot re-open saved `.flp` files, so always build live from the open project using `fl_beat_workspace(action="setup")` and export finished audio via `fl_export(action="wav")`.
+- **Common Errors:**
+  - `FLNotRunning` → Open FL Studio with a project loaded.
+  - `FL_BUSY` → Close any open modal dialog (including the welcome screen).
+  - `FLTimeout` → Open FL's **View → Script output → FLStudioMCP → Reload script** (or re-select in MIDI Settings).
+  - Out-of-bounds click refused → Zoom out or call `fl_arranger(action="scroll")` / recalibrate Playlist.
