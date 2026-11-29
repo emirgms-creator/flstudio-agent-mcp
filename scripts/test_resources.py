@@ -11,10 +11,14 @@ must stay small.
 from __future__ import annotations
 
 import asyncio
+import os
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+# When run offline (e.g. CI without FL Studio), avoid touching host CoreMIDI/ALSA
+# which can abort on headless macOS runners with RtMidiError (-304).
+os.environ.setdefault("FLSTUDIO_MCP_TRANSPORT", "daemon")
 
 from fl_studio_mcp.server import build_server             # noqa: E402
 from fastmcp import Client                               # noqa: E402
