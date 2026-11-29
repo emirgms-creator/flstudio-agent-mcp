@@ -91,6 +91,8 @@ def _automated(plat: str) -> list[str]:
     ]
     if plat in ('win32', 'darwin'):
         base.append('piano-roll note writing (after one-time arm)')
+    if plat == 'win32':
+        base.append('Windows UI workflow automation (stock plugin loader, Ctrl+L routing, calibrated playlist clip placement, WAV export)')
     return base
 
 

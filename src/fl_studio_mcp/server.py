@@ -32,6 +32,7 @@ from .connection import list_ports
 from .protocol import port_from_fl_name, port_to_fl_name
 from .tools import arrange as arrange_tools
 from .tools import audio as audio_tools
+from .tools import automation as automation_tools
 from .tools import bulk as bulk_tools
 from .tools import chains as chains_tools
 from .tools import color as color_tools
@@ -58,6 +59,7 @@ from .tools import visual as visual_tools
 from .tools import capabilities as capabilities_tools
 from .tools import loader as loader_tools
 from .tools import playlist as playlist_tools
+from .tools import playlist_arranger as playlist_arranger_tools
 from .tools import vst as vst_tools
 
 logger = logging.getLogger("fl_studio_mcp")
@@ -119,6 +121,8 @@ def build_server() -> FastMCP:
     playlist_tools.register(mcp)
     vst_tools.register(mcp)
     visual_tools.register(mcp)      # E-3: fl_screenshot (agent debugging)
+    automation_tools.register(mcp)  # Phase 1+2: auto Piano Roll, Ctrl+L routing, stock loader, distortion, sidechain, WAV export
+    playlist_arranger_tools.register(mcp)  # Phase 3: calibrated Playlist clip arranger + dry_run overlay
     return mcp
 
 
