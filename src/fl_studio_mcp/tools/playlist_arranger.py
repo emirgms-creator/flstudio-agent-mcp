@@ -23,14 +23,34 @@ from pydantic import BaseModel, Field
 
 from .. import protocol, safety
 from ..connection import get_bridge
-from ..pyscript_trigger import ensure_dpi_aware, find_fl_hwnd, force_focus, trigger_hotkey
+from ..pyscript_trigger import (
+    ensure_dpi_aware,
+    find_fl_hwnd,
+    focus_fl_window,
+    mouse_click,
+    mouse_scroll,
+    trigger_hotkey,
+)
 
 _CAL_PATH = Path.home() / ".flstudio-mcp" / "playlist_grid.json"
 _PREVIEW_PATH = Path.home() / ".flstudio-mcp" / "shots" / "playlist_preview.png"
 
 
 def _fl_window_rect() -> Optional[dict]:
-    """Return FL Studio main window {left, top, width, height} on Windows."""
+    """Return FL Studio main window {left, top, width, height} on Windows or macOS."""
+    if sys.platform == "darwin":
+        from .visual import _mac_fl_window
+
+        win = _mac_fl_window()
+        if not win:
+            return None
+        return {
+            "left": int(win["x"]),
+            "top": int(win["y"]),
+            "width": int(win["w"]),
+            "height": int(win["h"]),
+            "id": win.get("id"),
+        }
     if sys.platform != "win32":
         return None
     import ctypes
@@ -103,21 +123,39 @@ def _cell_screen_xy(
 def _render_preview_overlay(points: list[dict], win_rect: Optional[dict]) -> Optional[str]:
     """Take a screenshot of FL Studio and draw red crosshairs on target points."""
     try:
-        import pyautogui
-        from PIL import ImageDraw
+        from PIL import Image, ImageDraw
 
         _PREVIEW_PATH.parent.mkdir(parents=True, exist_ok=True)
-        if win_rect:
-            region = (win_rect["left"], win_rect["top"], win_rect["width"], win_rect["height"])
-            img = pyautogui.screenshot(region=region)
-            off_x, off_y = win_rect["left"], win_rect["top"]
+        if sys.platform == "darwin":
+            from .visual import _capture_screencapture
+
+            wid = win_rect.get("id") if win_rect else None
+            region = (
+                [win_rect["left"], win_rect["top"], win_rect["width"], win_rect["height"]]
+                if (win_rect and wid is None)
+                else None
+            )
+            _capture_screencapture(_PREVIEW_PATH, region, window_id=wid)
+            img = Image.open(_PREVIEW_PATH)
+            off_x = win_rect["left"] if win_rect else 0
+            off_y = win_rect["top"] if win_rect else 0
+            scale_x = (img.width / float(win_rect["width"])) if (win_rect and win_rect["width"] > 0) else 1.0
+            scale_y = (img.height / float(win_rect["height"])) if (win_rect and win_rect["height"] > 0) else 1.0
         else:
-            img = pyautogui.screenshot()
-            off_x, off_y = 0, 0
+            import pyautogui
+
+            if win_rect:
+                region = (win_rect["left"], win_rect["top"], win_rect["width"], win_rect["height"])
+                img = pyautogui.screenshot(region=region)
+                off_x, off_y = win_rect["left"], win_rect["top"]
+            else:
+                img = pyautogui.screenshot()
+                off_x, off_y = 0, 0
+            scale_x = scale_y = 1.0
         draw = ImageDraw.Draw(img)
         for pt in points:
-            rx = pt["x"] - off_x
-            ry = pt["y"] - off_y
+            rx = int(round((pt["x"] - off_x) * scale_x))
+            ry = int(round((pt["y"] - off_y) * scale_y))
             r = 8
             draw.ellipse((rx - r, ry - r, rx + r, ry + r), outline=(255, 50, 50), width=3)
             draw.line((rx - 12, ry, rx + 12, ry), fill=(255, 50, 50), width=2)
@@ -213,8 +251,8 @@ def register(mcp: FastMCP) -> None:
             preview_path = _render_preview_overlay(targets, win_rect) if dry_run else None
             return {"ok": True, "dry_run": True, "targets": targets, "preview_image": preview_path}
 
-        if sys.platform != "win32":
-            return {"ok": False, "error": "Playlist clip placement is currently implemented for Windows."}
+        if sys.platform not in ("win32", "darwin"):
+            return {"ok": False, "error": "Playlist clip placement is supported on Windows and macOS."}
 
         oob = _out_of_bounds_points(targets, win_rect)
         if oob:
@@ -225,23 +263,19 @@ def register(mcp: FastMCP) -> None:
                 "fl_window": win_rect,
             }
 
-        import pyautogui
-
         bridge = get_bridge()
         pat_res = bridge.call(protocol.CMD_PATTERN_SELECT, {"index": int(pattern)})
         if not pat_res.get("ok"):
             return {"ok": False, "error": "pattern_select failed", "detail": pat_res}
 
         bridge.call(protocol.CMD_FOCUS_PLAYLIST)
-        hwnd = find_fl_hwnd()
-        if hwnd:
-            force_focus(hwnd)
+        focus_fl_window()
         time.sleep(0.2)
         trigger_hotkey(["p"], settle=0.1, focus_fl=False)  # Draw tool
         time.sleep(0.1)
 
         for pt in targets:
-            pyautogui.click(pt["x"], pt["y"])
+            mouse_click(pt["x"], pt["y"])
             time.sleep(0.28)
 
         return {
@@ -287,8 +321,8 @@ def register(mcp: FastMCP) -> None:
                 "preview_image": preview_path,
             }
 
-        if sys.platform != "win32":
-            return {"ok": False, "error": "Playlist arrangement builder is currently implemented for Windows."}
+        if sys.platform not in ("win32", "darwin"):
+            return {"ok": False, "error": "Playlist arrangement builder is supported on Windows and macOS."}
 
         oob = _out_of_bounds_points(all_targets, win_rect)
         if oob:
@@ -299,13 +333,9 @@ def register(mcp: FastMCP) -> None:
                 "fl_window": win_rect,
             }
 
-        import pyautogui
-
         bridge = get_bridge()
         bridge.call(protocol.CMD_FOCUS_PLAYLIST)
-        hwnd = find_fl_hwnd()
-        if hwnd:
-            force_focus(hwnd)
+        focus_fl_window()
         time.sleep(0.2)
         trigger_hotkey(["p"], settle=0.1, focus_fl=False)  # Draw tool
         time.sleep(0.1)
@@ -318,7 +348,7 @@ def register(mcp: FastMCP) -> None:
                     return {"ok": False, "error": "pattern_select failed", "detail": pat_res, "placed_before_error": pt}
                 current_pattern = pt["pattern"]
                 time.sleep(0.08)
-            pyautogui.click(pt["x"], pt["y"])
+            mouse_click(pt["x"], pt["y"])
             time.sleep(0.28)
 
         return {
@@ -348,8 +378,8 @@ def register(mcp: FastMCP) -> None:
             preview_path = _render_preview_overlay(target, win_rect) if dry_run else None
             return {"ok": True, "dry_run": True, "target": target[0], "preview_image": preview_path}
 
-        if sys.platform != "win32":
-            return {"ok": False, "error": "Playlist clip deletion is currently implemented for Windows."}
+        if sys.platform not in ("win32", "darwin"):
+            return {"ok": False, "error": "Playlist clip deletion is supported on Windows and macOS."}
 
         oob = _out_of_bounds_points(target, win_rect)
         if oob:
@@ -360,17 +390,13 @@ def register(mcp: FastMCP) -> None:
                 "fl_window": win_rect,
             }
 
-        import pyautogui
-
         bridge = get_bridge()
         bridge.call(protocol.CMD_FOCUS_PLAYLIST)
-        hwnd = find_fl_hwnd()
-        if hwnd:
-            force_focus(hwnd)
+        focus_fl_window()
         time.sleep(0.2)
         trigger_hotkey(["p"], settle=0.1, focus_fl=False)
         time.sleep(0.1)
-        pyautogui.click(x, y, button="right")
+        mouse_click(x, y, button="right")
         time.sleep(0.2)
         return {"ok": True, "deleted_at": target[0]}
 
@@ -398,27 +424,19 @@ def register(mcp: FastMCP) -> None:
             }
 
         if send_wheel_notches != 0:
-            if sys.platform != "win32":
-                return {"ok": False, "error": "Physical Playlist scrolling is currently implemented for Windows."}
+            if sys.platform not in ("win32", "darwin"):
+                return {"ok": False, "error": "Physical Playlist scrolling is supported on Windows and macOS."}
             win_rect = _fl_window_rect()
             cx, cy = _cell_screen_xy(cal, prev_offset + 2.0, 1, win_rect, scroll_offset_bars=prev_offset)
             oob = _out_of_bounds_points([{"x": cx, "y": cy}], win_rect)
             if oob:
                 return {"ok": False, "error": "Playlist viewport center is outside FL window bounds.", "fl_window": win_rect}
-            import pyautogui
 
             bridge = get_bridge()
             bridge.call(protocol.CMD_FOCUS_PLAYLIST)
-            hwnd = find_fl_hwnd()
-            if hwnd:
-                force_focus(hwnd)
+            focus_fl_window()
             time.sleep(0.15)
-            pyautogui.moveTo(cx, cy)
-            pyautogui.keyDown("shift")
-            try:
-                pyautogui.scroll(int(send_wheel_notches), x=cx, y=cy)
-            finally:
-                pyautogui.keyUp("shift")
+            mouse_scroll(cx, cy, int(send_wheel_notches), shift=True)
             time.sleep(0.15)
 
         cal["scroll_offset_bars"] = float(offset_bars)

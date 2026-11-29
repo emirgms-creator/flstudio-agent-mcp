@@ -233,3 +233,35 @@ async def test_fl_analyze_master_tool_on_missing_file():
     async with Client(build_server()) as client:
         res = await client.call_tool("fl_analyze_master", {"path": str(Path("nonexistent_file_xyz.wav"))})
     assert res.data["ok"] is False
+
+
+def test_macos_hotkey_and_clipboard_helpers(monkeypatch):
+    from fl_studio_mcp import pyscript_trigger as pt
+
+    calls = []
+
+    def fake_check_call(cmd, **_kwargs):
+        calls.append(cmd)
+        return 0
+
+    def fake_run(cmd, **kwargs):
+        calls.append((cmd, kwargs.get("input")))
+        return None
+
+    monkeypatch.setattr(pt.sys, "platform", "darwin")
+    monkeypatch.setattr(pt.subprocess, "check_call", fake_check_call)
+    monkeypatch.setattr(pt.subprocess, "run", fake_run)
+    monkeypatch.setattr(pt.time, "sleep", lambda *_: None)
+
+    r1 = pt.trigger_hotkey(["ctrl", "l"], settle=0, focus_fl=True)
+    assert r1["sent_hotkey"] is True and r1["platform"] == "macos"
+    assert any('keystroke "l" using {command down}' in " ".join(c) for c in calls if isinstance(c, list))
+
+    r2 = pt.trigger_hotkey(["f8"], settle=0, focus_fl=False)
+    assert r2["sent_hotkey"] is True
+    assert any("key code 100" in " ".join(c) for c in calls if isinstance(c, list))
+
+    r3 = pt.paste_text("/Users/test/beat.wav", settle=0)
+    assert r3["sent_hotkey"] is True
+    assert any(isinstance(c, tuple) and c[0] == ["pbcopy"] and c[1] == b"/Users/test/beat.wav" for c in calls)
+

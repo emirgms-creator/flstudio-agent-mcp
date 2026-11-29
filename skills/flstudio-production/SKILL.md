@@ -88,9 +88,8 @@ Follow this exact sequence when asked to build a beat from scratch without manua
 
 - **Trust `verified`, never assumptions:** Stepped FL plugin params snap to discrete values; report what `after` actually holds. Prefer `fl_plugin(action="set_params")` for multi-knob edits (single paced undo unit).
 - **Dry-run & Rollback:** Toggle preview mode with `fl_safety(action="dry_run", params={"enabled": true})`. Undo the last write with `fl_safety(action="rollback")` (project-bound, never touches another project). Warn before using `fl_safety(action="undo")` (FL's native undo sits outside the rollback log).
-- **Platform honesty:**
-  - **Windows:** Full API + bounded UI automation (`fl_samples(load)`, `fl_stock_loader`, `fl_channel(route_to_mixer)`, `fl_arranger`, `fl_export(wav)`).
-  - **macOS:** All FL API mixing, plugin, pattern, step-grid, and Piano Roll tools work natively; UI-only loaders, Playlist clip placement, and WAV export stay manual.
+- **Platform support:**
+  - **Windows & macOS:** Full FL API + bounded UI automation (`fl_samples(load)`, `fl_stock_loader`, `fl_channel(route_to_mixer)`, `fl_arranger`, `fl_export(wav)`). On macOS, grant Accessibility + Screen Recording permissions (uses native AppleScript, `pbcopy`, and CoreGraphics — no `pyautogui` needed).
 - **FL Studio Trial:** Trial cannot re-open saved `.flp` files, so always build live from the open project using `fl_beat_workspace(action="setup")` and export finished audio via `fl_export(action="wav")`.
 - **Common Errors:**
   - `FLNotRunning` → Open FL Studio with a project loaded.

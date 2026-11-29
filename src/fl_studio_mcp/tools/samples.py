@@ -73,8 +73,8 @@ def register(mcp: FastMCP) -> None:
         )
         if preview is not None:
             return preview
-        if sys.platform != "win32":
-            return {"ok": False, "error": "fl_load_sample is currently supported on Windows."}
+        if sys.platform not in ("win32", "darwin"):
+            return {"ok": False, "error": "fl_load_sample is supported on Windows and macOS."}
 
         p = Path(sample_path)
         stem = p.stem if p.suffix else sample_path.strip()
@@ -87,7 +87,7 @@ def register(mcp: FastMCP) -> None:
         before_count = len(before_channels)
         before_names = [c.get("name") for c in before_channels]
 
-        # Focus FL Studio Browser (Alt+F8), Smart Find (Ctrl+F), type stem, Enter, Apps -> O (Open in new channel)
+        # Focus FL Studio Browser (Alt/Option+F8), Smart Find (Ctrl/Cmd+F), type stem, open in new channel
         trigger_hotkey(["alt", "f8"], settle=0.25, focus_fl=True)
         time.sleep(0.25)
         trigger_hotkey(["ctrl", "f"], settle=0.15, focus_fl=False)
@@ -96,9 +96,13 @@ def register(mcp: FastMCP) -> None:
         time.sleep(0.35)
         trigger_hotkey(["enter"], settle=0.1, focus_fl=False)
         time.sleep(0.3)
-        trigger_hotkey(["apps"], settle=0.1, focus_fl=False)
-        time.sleep(0.2)
-        trigger_hotkey(["o"], settle=0.1, focus_fl=False)
+        if sys.platform == "darwin":
+            # On macOS FL Browser, Shift+Enter / Enter opens the highlighted sample
+            trigger_hotkey(["shift", "enter"], settle=0.1, focus_fl=False)
+        else:
+            trigger_hotkey(["apps"], settle=0.1, focus_fl=False)
+            time.sleep(0.2)
+            trigger_hotkey(["o"], settle=0.1, focus_fl=False)
         time.sleep(0.75)
 
         after = fetch_all_pages(bridge, protocol.CMD_CHANNEL_LIST, "channels")

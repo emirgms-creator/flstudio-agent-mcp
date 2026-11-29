@@ -24,7 +24,8 @@ from ..connection import fetch_all_pages, get_bridge
 from ..pyscript_trigger import (
     ensure_dpi_aware,
     find_fl_hwnd,
-    force_focus,
+    focus_fl_window,
+    mouse_click,
     paste_text,
     trigger_export_wav,
     trigger_hotkey,
@@ -38,7 +39,14 @@ from .mixing import _lerp, _named_params, _param_write, _plugin_name_at
 
 
 def _fl_window_bounds() -> Optional[tuple[int, int, int, int]]:
-    """Return (left, top, right, bottom) for FL Studio's main window on Windows."""
+    """Return (left, top, right, bottom) for FL Studio's main window on Windows or macOS."""
+    if sys.platform == "darwin":
+        from .visual import _mac_fl_window
+
+        win = _mac_fl_window()
+        if not win:
+            return None
+        return (int(win["x"]), int(win["y"]), int(win["x"] + win["w"]), int(win["y"] + win["h"]))
     if sys.platform != "win32":
         return None
     import ctypes
@@ -409,10 +417,11 @@ def register(mcp: FastMCP) -> None:
         )
         if preview is not None:
             return preview
-        if sys.platform != "win32":
-            return {"ok": False, "error": "fl_click_ui is currently supported on Windows."}
+        if sys.platform not in ("win32", "darwin"):
+            return {"ok": False, "error": "fl_click_ui is supported on Windows and macOS."}
 
-        ensure_dpi_aware()
+        if sys.platform == "win32":
+            ensure_dpi_aware()
         if focus_fl:
             bounds = _fl_window_bounds()
             if bounds is None:
@@ -423,15 +432,9 @@ def register(mcp: FastMCP) -> None:
                     "ok": False,
                     "error": f"Click ({x}, {y}) is outside FL Studio window bounds ({left}, {top}, {right}, {bottom}).",
                 }
-            hwnd = find_fl_hwnd()
-            if hwnd:
-                force_focus(hwnd)
-                time.sleep(0.15)
-        import pyautogui
-        if double:
-            pyautogui.doubleClick(x, y, button=button)
-        else:
-            pyautogui.click(x, y, button=button)
+            focus_fl_window()
+            time.sleep(0.15)
+        mouse_click(x, y, button=button, double=double)
         return {"ok": True, "x": int(x), "y": int(y), "button": button, "double": double}
 
     @mcp.tool(annotations={"title": "Type ASCII text into active FL Studio input/search box", **_WR})
@@ -640,8 +643,8 @@ def register(mcp: FastMCP) -> None:
         )
         if preview is not None:
             return preview
-        if sys.platform != "win32":
-            return {"ok": False, "error": "fl_export_wav is currently supported on Windows."}
+        if sys.platform not in ("win32", "darwin"):
+            return {"ok": False, "error": "fl_export_wav is supported on Windows and macOS."}
 
         out = Path(output_path).expanduser()
         if out.suffix.lower() != ".wav":
@@ -667,7 +670,17 @@ def register(mcp: FastMCP) -> None:
 
         trigger_export_wav(settle=0.35)
         time.sleep(0.8)
-        paste_text(str(out), settle=0.2)
+        if sys.platform == "darwin":
+            # macOS native Save dialog: Cmd+Shift+G -> Go to parent folder -> paste filename
+            trigger_hotkey(["ctrl", "shift", "g"], settle=0.2, focus_fl=False)
+            time.sleep(0.35)
+            paste_text(str(out.parent), settle=0.2)
+            time.sleep(0.2)
+            trigger_hotkey(["enter"], settle=0.1, focus_fl=False)
+            time.sleep(0.4)
+            paste_text(out.name, settle=0.2)
+        else:
+            paste_text(str(out), settle=0.2)
         time.sleep(0.25)
         trigger_hotkey(["enter"], settle=0.1, focus_fl=False)
         time.sleep(1.1)

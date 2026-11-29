@@ -54,5 +54,5 @@ Drive the open FL Studio project directly through the MCP tools. Never ask the u
 
 - **Read before writing** and always trust `verified` / `after` readback instead of assuming success.
 - **Reversible changes:** Most writes log a project-bound snapshot; undo with `fl_safety(action="rollback")`. Preview risky changes with `fl_safety(action="dry_run", params={"enabled": true})`.
-- **Platform difference:** Windows supports hybrid UI automation (`fl_samples(load)`, `fl_stock_loader`, `fl_channel(route_to_mixer)`, `fl_arranger`, `fl_export(wav)`). On macOS, those UI-only steps stay manual while all FL API mixing, plugin, pattern, and Piano Roll tools work natively.
+- **Platform support:** Both **Windows and macOS** support all FL API tools and hybrid UI automation (`fl_samples(load)`, `fl_stock_loader`, `fl_channel(route_to_mixer)`, `fl_arranger`, `fl_export(wav)`). On macOS, Accessibility + Screen Recording permissions are required for UI shortcuts/clicks.
 - **Errors:** `FL_BUSY` = close the modal dialog in FL Studio; `FLNotRunning` = open FL Studio with a project; `FLTimeout` = reload `FLStudioMCP` in FL's Script output / MIDI Settings.

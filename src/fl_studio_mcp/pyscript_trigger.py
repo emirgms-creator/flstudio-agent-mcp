@@ -245,8 +245,138 @@ def _resolve_win_vk(key: str) -> int:
     raise ValueError(f"Unsupported key for Windows VK trigger: {key!r}")
 
 
+_MAC_KEYCODES = {
+    "enter": 36,
+    "return": 36,
+    "tab": 48,
+    "space": 49,
+    "backspace": 51,
+    "esc": 53,
+    "escape": 53,
+    "delete": 117,
+    "home": 115,
+    "end": 119,
+    "pageup": 116,
+    "pagedown": 121,
+    "left": 123,
+    "right": 124,
+    "down": 125,
+    "up": 126,
+    "f1": 122,
+    "f2": 120,
+    "f3": 99,
+    "f4": 118,
+    "f5": 96,
+    "f6": 97,
+    "f7": 98,
+    "f8": 100,
+    "f9": 101,
+    "f10": 109,
+    "f11": 103,
+    "f12": 111,
+}
+
+_MAC_MODIFIERS = {
+    "ctrl": "command down",
+    "control": "command down",
+    "cmd": "command down",
+    "command": "command down",
+    "alt": "option down",
+    "option": "option down",
+    "menu": "option down",
+    "shift": "shift down",
+}
+
+
+def activate_fl_macos() -> bool:
+    """Bring FL Studio to the foreground on macOS via AppleScript."""
+    if sys.platform != "darwin":
+        return False
+    try:
+        subprocess.check_call(
+            ["osascript", "-e", 'tell application id "com.image-line.flstudio" to activate'],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        return True
+    except (subprocess.CalledProcessError, FileNotFoundError):
+        return False
+
+
+def _trigger_hotkey_macos(keys: list[str], settle: float = 0.25, focus_fl: bool = True) -> dict:
+    """Send a shortcut on macOS via AppleScript System Events (maps ctrl -> Cmd)."""
+    focused = activate_fl_macos() if focus_fl else False
+    if settle > 0:
+        time.sleep(settle)
+
+    mods: list[str] = []
+    main_key: str | None = None
+    for raw in keys:
+        k = raw.strip().lower()
+        if k in _MAC_MODIFIERS:
+            mod = _MAC_MODIFIERS[k]
+            if mod not in mods:
+                mods.append(mod)
+        else:
+            main_key = k
+
+    if main_key is None:
+        return {
+            "platform": "macos",
+            "fl_found": focused,
+            "focused": focused,
+            "sent_hotkey": False,
+            "shortcut": "+".join(keys),
+            "error": "No non-modifier key supplied.",
+        }
+
+    using_clause = f" using {{{', '.join(mods)}}}" if mods else ""
+    if main_key in _MAC_KEYCODES:
+        script = (
+            f'tell application "System Events" to key code '
+            f"{_MAC_KEYCODES[main_key]}{using_clause}"
+        )
+    elif len(main_key) == 1:
+        escaped = main_key.replace("\\", "\\\\").replace('"', '\\"')
+        script = f'tell application "System Events" to keystroke "{escaped}"{using_clause}'
+    else:
+        return {
+            "platform": "macos",
+            "fl_found": focused,
+            "focused": focused,
+            "sent_hotkey": False,
+            "shortcut": "+".join(keys),
+            "error": f"Unsupported key for macOS hotkey trigger: {main_key!r}",
+        }
+
+    try:
+        subprocess.check_call(
+            ["osascript", "-e", script],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+    except (subprocess.CalledProcessError, FileNotFoundError) as e:
+        return {
+            "platform": "macos",
+            "fl_found": focused,
+            "focused": focused,
+            "sent_hotkey": False,
+            "shortcut": "+".join(keys),
+            "error": f"osascript failed (grant Accessibility permission): {type(e).__name__}: {e}",
+        }
+    return {
+        "platform": "macos",
+        "fl_found": True,
+        "focused": focused,
+        "sent_hotkey": True,
+        "shortcut": "+".join(keys),
+    }
+
+
 def trigger_hotkey(keys: list[str], settle: float = 0.25, focus_fl: bool = True) -> dict:
-    """Focus FL Studio (optional) and send a layout-independent virtual-key combo."""
+    """Focus FL Studio (optional) and send a layout-independent shortcut on Windows or macOS."""
+    if sys.platform == "darwin":
+        return _trigger_hotkey_macos(keys, settle=settle, focus_fl=focus_fl)
     if sys.platform != "win32":
         return {
             "platform": sys.platform,
@@ -254,7 +384,7 @@ def trigger_hotkey(keys: list[str], settle: float = 0.25, focus_fl: bool = True)
             "focused": False,
             "sent_hotkey": False,
             "shortcut": "+".join(keys),
-            "error": "trigger_hotkey is currently implemented for Windows.",
+            "error": "trigger_hotkey is supported on Windows and macOS.",
         }
     import ctypes
 
@@ -308,9 +438,20 @@ def trigger_export_wav(settle: float = 0.35) -> dict:
 
 
 def type_ascii(text: str, interval: float = 0.03) -> dict:
-    """Type ASCII text via Windows VK codes (letters/digits layout-safe, punctuation via VkKeyScanW)."""
+    """Type ASCII text on Windows (VK codes) or macOS (AppleScript System Events)."""
+    if sys.platform == "darwin":
+        escaped = text.replace("\\", "\\\\").replace('"', '\\"')
+        try:
+            subprocess.check_call(
+                ["osascript", "-e", f'tell application "System Events" to keystroke "{escaped}"'],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            return {"ok": True, "typed": len(text)}
+        except (subprocess.CalledProcessError, FileNotFoundError) as e:
+            return {"ok": False, "error": f"macOS type_ascii failed: {type(e).__name__}: {e}"}
     if sys.platform != "win32":
-        return {"ok": False, "error": "type_ascii is only supported on Windows."}
+        return {"ok": False, "error": "type_ascii is supported on Windows and macOS."}
     import ctypes
 
     u = ctypes.windll.user32
@@ -393,9 +534,129 @@ def _set_clipboard_windows(text: str) -> None:
 
 
 def paste_text(text: str, settle: float = 0.15) -> dict:
-    """Copy text to clipboard and send Ctrl+V (supports full Unicode file paths)."""
+    """Copy text to clipboard and send Ctrl+V (Windows) or Cmd+V (macOS)."""
+    if sys.platform == "darwin":
+        try:
+            subprocess.run(["pbcopy"], input=text.encode("utf-8"), check=True)
+        except (subprocess.CalledProcessError, FileNotFoundError) as e:
+            return {"ok": False, "error": f"pbcopy failed: {type(e).__name__}: {e}"}
+        time.sleep(0.05)
+        return trigger_hotkey(["ctrl", "v"], settle=settle, focus_fl=False)
     if sys.platform != "win32":
-        return {"ok": False, "error": "paste_text is only supported on Windows."}
+        return {"ok": False, "error": "paste_text is supported on Windows and macOS."}
     _set_clipboard_windows(text)
     time.sleep(0.05)
     return trigger_hotkey(["ctrl", "v"], settle=settle, focus_fl=False)
+
+
+def _macos_cg_mouse_click(x: int, y: int, button: str = "left", double: bool = False) -> None:
+    """Send a synthetic mouse click at logical point (x, y) on macOS via CoreGraphics."""
+    import ctypes
+
+    class CGPoint(ctypes.Structure):
+        _fields_ = [("x", ctypes.c_double), ("y", ctypes.c_double)]
+
+    cg = ctypes.CDLL("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")
+    cg.CGEventCreateMouseEvent.argtypes = [
+        ctypes.c_void_p, ctypes.c_uint32, CGPoint, ctypes.c_uint32,
+    ]
+    cg.CGEventCreateMouseEvent.restype = ctypes.c_void_p
+    cg.CGEventSetIntegerValueField.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_int64]
+    cg.CGEventPost.argtypes = [ctypes.c_uint32, ctypes.c_void_p]
+    cf = ctypes.CDLL("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")
+    cf.CFRelease.argtypes = [ctypes.c_void_p]
+
+    pt = CGPoint(float(x), float(y))
+    if button == "right":
+        down_t, up_t, btn_code = 3, 4, 1  # kCGEventRightMouseDown/Up, kCGMouseButtonRight
+    else:
+        down_t, up_t, btn_code = 1, 2, 0  # kCGEventLeftMouseDown/Up, kCGMouseButtonLeft
+
+    kCGHIDEventTap = 0
+    kCGMouseEventClickState = 1
+    clicks = 2 if double else 1
+    for click_num in range(1, clicks + 1):
+        ev_down = cg.CGEventCreateMouseEvent(None, down_t, pt, btn_code)
+        ev_up = cg.CGEventCreateMouseEvent(None, up_t, pt, btn_code)
+        try:
+            cg.CGEventSetIntegerValueField(ev_down, kCGMouseEventClickState, click_num)
+            cg.CGEventSetIntegerValueField(ev_up, kCGMouseEventClickState, click_num)
+            cg.CGEventPost(kCGHIDEventTap, ev_down)
+            time.sleep(0.02)
+            cg.CGEventPost(kCGHIDEventTap, ev_up)
+        finally:
+            cf.CFRelease(ev_down)
+            cf.CFRelease(ev_up)
+        if click_num < clicks:
+            time.sleep(0.05)
+
+
+def mouse_click(x: int, y: int, button: str = "left", double: bool = False) -> None:
+    """Click (x, y) on Windows (pyautogui) or macOS (CoreGraphics CGEvent)."""
+    if sys.platform == "darwin":
+        _macos_cg_mouse_click(int(x), int(y), button=button, double=double)
+        return
+    if sys.platform != "win32":
+        raise RuntimeError("mouse_click is supported on Windows and macOS.")
+    import pyautogui
+
+    ensure_dpi_aware()
+    if double:
+        pyautogui.doubleClick(int(x), int(y), button=button)
+    else:
+        pyautogui.click(int(x), int(y), button=button)
+
+
+def mouse_scroll(x: int, y: int, notches: int, shift: bool = False) -> None:
+    """Scroll at (x, y) on Windows (pyautogui) or macOS (CoreGraphics CGEvent)."""
+    if sys.platform == "darwin":
+        import ctypes
+
+        class CGPoint(ctypes.Structure):
+            _fields_ = [("x", ctypes.c_double), ("y", ctypes.c_double)]
+
+        cg = ctypes.CDLL("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")
+        cf = ctypes.CDLL("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")
+        cg.CGWarpMouseCursorPosition.argtypes = [CGPoint]
+        cg.CGEventCreateScrollWheelEvent.argtypes = [
+            ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_int32, ctypes.c_int32,
+        ]
+        cg.CGEventCreateScrollWheelEvent.restype = ctypes.c_void_p
+        cg.CGEventSetFlags.argtypes = [ctypes.c_void_p, ctypes.c_uint64]
+        cg.CGEventPost.argtypes = [ctypes.c_uint32, ctypes.c_void_p]
+        cf.CFRelease.argtypes = [ctypes.c_void_p]
+
+        cg.CGWarpMouseCursorPosition(CGPoint(float(x), float(y)))
+        time.sleep(0.03)
+        # kCGScrollEventUnitLine = 1; pass horizontal wheel2 when shift=True
+        ev = cg.CGEventCreateScrollWheelEvent(None, 1, 2, 0 if shift else int(notches), int(notches) if shift else 0)
+        try:
+            if shift:
+                cg.CGEventSetFlags(ev, 0x00020000)  # kCGEventFlagMaskShift
+            cg.CGEventPost(0, ev)
+        finally:
+            cf.CFRelease(ev)
+        return
+    if sys.platform != "win32":
+        raise RuntimeError("mouse_scroll is supported on Windows and macOS.")
+    import pyautogui
+
+    ensure_dpi_aware()
+    pyautogui.moveTo(int(x), int(y))
+    if shift:
+        pyautogui.keyDown("shift")
+    try:
+        pyautogui.scroll(int(notches), x=int(x), y=int(y))
+    finally:
+        if shift:
+            pyautogui.keyUp("shift")
+
+
+def focus_fl_window() -> bool:
+    """Bring FL Studio to the foreground on Windows or macOS."""
+    if sys.platform == "darwin":
+        return activate_fl_macos()
+    if sys.platform == "win32":
+        hwnd = find_fl_hwnd()
+        return bool(force_focus(hwnd)) if hwnd else False
+    return False
