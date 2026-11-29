@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 
 from .. import protocol, safety
 from ..connection import get_bridge
+from ..pyscript_trigger import trigger_open_piano_roll
 
 
 class RagaNote(BaseModel):
@@ -35,7 +36,13 @@ def _write(notes, channel, mode):
     bridge = get_bridge()
     sel = None
     if channel is not None:
-        sel = bridge.call(protocol.CMD_CHANNEL_SELECT, {"channel": channel})
+        sel = bridge.call(protocol.CMD_CHANNEL_SELECT,
+                          {"channel": int(channel), "open_piano_roll": True})
+        if not sel.get("ok"):
+            return {"ok": False, "error": "channel_select failed", "detail": sel}
+        if "piano roll" not in (sel.get("focused_caption") or "").lower():
+            trigger_open_piano_roll(settle=0.2)
+            sel["fallback_f7"] = True
     res = bridge.apply_notes([n.model_dump() for n in notes], mode)
     if isinstance(res, dict) and sel is not None:
         res["channel_selected"] = sel
@@ -64,6 +71,8 @@ def register(mcp: FastMCP) -> None:
         if result.get("dry_run"):
             result["planned"].update(raga=raga, root=root)
             return result
+        if result.get("ok") is False:
+            return result
         return {"ok": True, "wrote": len(notes), "raga": raga, "root": root,
                 "channel": channel, "bridge": result}
 
@@ -82,6 +91,8 @@ def register(mcp: FastMCP) -> None:
         result = _write(notes, channel, mode)
         if result.get("dry_run"):
             result["planned"].update(raga=raga, root=root)
+            return result
+        if result.get("ok") is False:
             return result
         return {"ok": True, "wrote": len(notes), "raga": raga, "root": root,
                 "channel": channel, "bridge": result}
