@@ -181,6 +181,12 @@ CMD_ARRANGE_ADD_MARKER = "arrange_add_marker"          # addAutoTimeMarker at a 
 # Note-bridge hardening -- ensure the Piano roll is open before a note-write
 CMD_ENSURE_PIANO_ROLL = "ensure_piano_roll"            # ui.showWindow(widPianoRoll)
 
+# UI & workflow automation (Phase 1 extensions)
+CMD_MIXER_SELECT_TRACK = "mixer_select_track"          # mixer.setTrackNumber + focus Mixer
+CMD_UI_STATE = "ui_state"                              # focused form caption + active selections
+CMD_FOCUS_PLAYLIST = "focus_playlist"                  # ui.showWindow(widPlaylist) + focus
+CMD_SET_LOOP_MODE = "set_loop_mode"                    # transport.getLoopMode / setLoopMode (PAT vs SONG)
+
 
 # ---------------------------------------------------------------------------
 # SysEx wire format

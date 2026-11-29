@@ -9,14 +9,15 @@ menu so that 'Run last script again' targets it.
 
 from __future__ import annotations
 
-from typing import Annotated, List
+from typing import Annotated, List, Optional
 
 from fastmcp import FastMCP
 from pydantic import BaseModel, Field
 
-from .. import safety
+from .. import protocol, safety
 from ..connection import get_bridge
 from ..pyscript_gen import quantize_notes
+from ..pyscript_trigger import trigger_open_piano_roll
 
 
 class PianoRollNote(BaseModel):
@@ -47,23 +48,44 @@ def register(mcp: FastMCP) -> None:
         quantize: Annotated[float, Field(
             description="Optional grid (bars) to snap note starts to before writing: 0.0625=1/16, 0.125=1/8, 0=off.",
         )] = 0.0,
+        channel: Annotated[Optional[int], Field(
+            ge=0,
+            description="Optional Channel Rack index. When provided, automatically selects the channel and opens/retargets its Piano Roll before writing notes.",
+        )] = None,
     ) -> dict:
-        """Write notes into the currently-open FL Piano roll.
+        """Write notes into the currently-open FL Piano roll (or auto-target `channel`).
 
         Each note: {pitch (MIDI), time_bars, length_bars, velocity 0-1,
         porta (optional, slide into the note)}. Set
         quantize (grid in bars) to snap note starts to a grid before writing.
-        Setup: open the Piano roll and run 'MCP_Apply' once from its Scripting
-        menu (so Run last script again targets it). mode='replace' clears first.
+        Pass `channel` to automatically switch the Piano Roll to that channel
+        first (no manual click needed). Setup: run 'MCP_Apply' once from the
+        Piano roll Scripting menu per FL session. mode='replace' clears first.
         """
         arr = [n.model_dump() for n in notes]
         if quantize and quantize > 0:
             arr = quantize_notes(arr, float(quantize))
         preview = safety.preview_write(tool="write_piano_roll_notes",
-                                       params={"notes": arr, "mode": mode, "quantize": quantize})
+                                       params={"notes": arr, "mode": mode, "quantize": quantize, "channel": channel})
         if preview is not None:
             return preview
-        return get_bridge().apply_notes(arr, mode)
+        bridge = get_bridge()
+        retarget_info = None
+        if channel is not None:
+            retarget_info = bridge.call(
+                protocol.CMD_CHANNEL_SELECT,
+                {"channel": int(channel), "open_piano_roll": True},
+            )
+            if not retarget_info.get("ok"):
+                return {"ok": False, "error": "channel_select failed", "detail": retarget_info}
+            caption = (retarget_info.get("focused_caption") or "").lower()
+            if "piano roll" not in caption:
+                trigger_open_piano_roll(settle=0.2)
+                retarget_info["fallback_f7"] = True
+        res = bridge.apply_notes(arr, mode)
+        if retarget_info is not None:
+            res["channel_retarget"] = retarget_info
+        return res
 
     @mcp.tool(annotations={
         "title": "Quantize piano-roll notes",

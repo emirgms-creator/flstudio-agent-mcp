@@ -19,7 +19,7 @@
 
 `flstudio-mcp` is a Model Context Protocol (MCP) server that connects FL Studio to AI assistants: Claude Code, Claude Desktop, Cursor, Codex, or any other MCP client. Ask for a mix diagnosis, a vocal chain, a chord progression in a particular scale, or a full arrangement, and the assistant carries it out inside your open FL Studio project through FL's scripting API and a set of calibrated, safety-checked tools.
 
-- **96 tools** for the mixer, plugins, piano roll, step sequencer, patterns, playlist, routing and transport
+- **113 tools** for the mixer, plugins, piano roll, step sequencer, patterns, playlist, routing, transport, and Windows workflow automation
 - **One-command setup on macOS**, with no MIDI configuration
 - **Every change can be undone**, and an undo never touches a different project
 - **Windows and macOS**, FL Studio 2025 and 2026
@@ -97,7 +97,7 @@ release: `uvx --from git+https://github.com/rosasynthesiz/flstudio-mcp fl-studio
 - **Chords-to-MIDI** transcription of polyphonic audio (keys, piano, guitar) with Spotify's Basic Pitch, as notes for the piano roll or a `.mid` file.
 - **Drums to MIDI**: a drum loop or stem to kick, snare, clap, closed and open hi-hat, aligned to the beat, as a `.mid` or straight into the step sequencer of the channels you choose (one undo step).
 
-The server exposes 96 tools, plus 6 live resources (project, mixer, transport, channels, patterns, status) that Claude can read directly.
+The server exposes 113 tools, plus 6 live resources (project, mixer, transport, channels, patterns, status) that Claude can read directly.
 
 ## What sets it apart
 
@@ -107,7 +107,7 @@ flstudio-mcp is built as a mixing and production assistant, not only a note send
 
 These are properties of FL Studio's scripting API, stated plainly:
 
-- **Plugins, audio files, and rendering are UI-only.** FL's API cannot load a plugin, load an audio file, or render audio. The plugin and preset tools therefore *suggest* — you load the chosen plugin or preset, and Claude then configures it. Audio export is done manually (File > Export); Claude can analyze the rendered file afterward.
+- **Plugins, audio files, and rendering are UI-only in FL's API.** FL's scripting API itself cannot load a plugin, load an audio file, place playlist clips, or render audio. On **macOS**, you load plugins/presets and render manually, and Claude configures/analyzes them. On **Windows**, this fork adds hybrid UI-automation + API-verified tools (`fl_add_stock_instrument`, `fl_add_stock_effect`, `fl_route_channel_to_mixer`, `fl_place_playlist_clip`, `fl_build_arrangement`, `fl_export_wav`) to automate stock plugin loading, routing, playlist arrangement, and WAV export directly.
 - **Only some plugin parameters accept arbitrary values.** Levels and gains do; stepped parameters (filter types, orders, selectors) snap to their own grid steps, so an off-grid request cannot land; some parameters (Fruity Parametric EQ 2's band widths) ignore writes entirely. The parameter tools re-read and retry, then report `verified: false` with a `hint` and the value FL actually holds, instead of echoing the request as if it had landed.
 - **Note writing is armed once per session.** A generated pyscript writes notes into the piano roll; FL exposes no API to run a pyscript, so you run "MCP_Apply" once from the piano roll's scripting menu at the start of a session.
 - **Micro-tonal and gamaka-heavy music is approximated.** Scales with intervals smaller than a semitone (e.g. Arabic maqam) are rounded to the nearest semitone, and traditions built on gamaka/ornamentation (e.g. Carnatic) get the *scale framework* — the correct swaras and intervals — not gamaka or micro-tonal rendering. That's a limit of 12-tone MIDI, not of the tools.
@@ -233,7 +233,7 @@ Or in one line from your terminal:
 claude plugin install rosa-fl-studio --marketplace rosasynthesiz/flstudio-mcp
 ```
 
-The plugin lives in the `claude-plugin/` folder. It adds the `flstudio` MCP server with all 96 tools and a skill that teaches Claude how to use them.
+The plugin lives in the `claude-plugin/` folder. It adds the `flstudio` MCP server with all 113 tools and a skill that teaches Claude how to use them.
 
 - **What runs:** Claude Code starts `uv run` on `claude-plugin/server.py`, a bundled copy of this server, with the dependency versions pinned in `claude-plugin/uv.lock`. `uv` downloads those pinned packages from PyPI the first time it runs, as prebuilt wheels only.
 - **What it needs:** [uv](https://docs.astral.sh/uv/) installed, Python 3.11 or 3.12 already installed (the plugin does not download Python), and FL Studio 2025 or newer. Do the one-time setup described in [Setup](#setup) first (macOS: `fl-studio-mcp setup`; Windows: loopMIDI ports and the MIDI Settings step). Without it, `fl_ping` tells Claude which step is missing.
@@ -271,7 +271,7 @@ Plain-language prompts:
 
 ## Tools
 
-96 tools, grouped by area.
+113 tools, grouped by area.
 
 ### Transport
 
@@ -415,6 +415,26 @@ All plugin tools also reach channel-rack instruments: pass `slot=-1` and the cha
 - `fl_extract_melody` — Transcribe a single-line melody from audio to notes.
 - `fl_extract_chords` — Transcribe chords from audio to notes.
 - `fl_extract_drums` — Detect drum hits in a loop or stem and sort them into kick, snare, clap and hi-hats.
+
+### Workflow automation & Playlist arranger (Windows + API-verified)
+
+- `fl_ui_state` — Read focused FL Studio window caption, selected channel, and selected mixer track.
+- `fl_open_channel_piano_roll` — Select a channel and automatically open/retarget its Piano Roll.
+- `fl_route_channel_to_mixer` — Route a Channel Rack channel to a Mixer track via `Ctrl+L` with API verification.
+- `fl_apply_distortion_intent` — Apply calibrated distortion to Fruity Fast Dist, Blood Overdrive, or Soft Clipper (reversible).
+- `fl_setup_sidechain` — Route source → target at 0% send level (silent sidechain) and configure Fruity Limiter ducking.
+- `fl_save_project` — Focus FL Studio and save the project (`Ctrl+S`).
+- `fl_set_song_mode` — Switch FL Studio transport between `PAT` and `SONG` mode via API.
+- `fl_send_keys` — Send layout-independent Windows virtual-key shortcuts to FL Studio.
+- `fl_click_ui` — Click an exact `(x, y)` pixel inside FL Studio's window bounds.
+- `fl_type_text` — Type ASCII text into the active FL Studio search/input box.
+- `fl_add_stock_effect` — Load an effect onto a Mixer track via Plugin Picker (`F8`) with slot verification.
+- `fl_add_stock_instrument` — Load an instrument into Channel Rack via Plugin Picker (`F8`), optionally routing to a Mixer track.
+- `fl_export_wav` — Switch to `SONG` mode, export to WAV (`Ctrl+R`), wait for render completion, and run spectral/clipping analysis.
+- `fl_playlist_get_calibration` — Read saved Playlist grid calibration and current FL Studio window bounds.
+- `fl_playlist_calibrate_grid` — Save Playlist bar/track pixel geometry and render a crosshair verification preview PNG.
+- `fl_place_playlist_clip` — Place pattern clip(s) on the Playlist at calibrated `(bar, track)` cells (with dry-run preview & bounds check).
+- `fl_build_arrangement` — Place a full multi-section arrangement onto the Playlist using calibrated coordinates.
 
 ## Architecture
 

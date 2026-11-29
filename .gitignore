@@ -39,3 +39,10 @@ htmlcov/
 
 # Bridge runtime data (don't commit the queue)
 flstudio_mcp_bridge/
+
+# Local rendered audio, project exports, and controller backups
+*.wav
+*.mp3
+*.flac
+*.flp
+*.bak-*

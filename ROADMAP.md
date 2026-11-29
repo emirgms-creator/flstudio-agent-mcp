@@ -17,21 +17,22 @@ Tool names below are the real ones; the full list is in the README.
 - Undo is tied to the open project and controller session.
 - Dry-run mode (`fl_set_dry_run`), verified plugin writes with retries, batch writes as one undo step.
 
-**Tools (90)**
+**Tools (113)**
 - Transport and tempo; project, mixer and channel state and writes.
 - Mix Doctor, gain staging, full-song peak watch, reference match.
-- EQ, compression, reverb and delay intents mapped to real plugin parameters.
+- EQ, compression, reverb, delay, distortion, and silent sidechain intents mapped to real plugin parameters.
 - Plugin parameters by name, presets and chains from the installed library.
 - Routing, grouping, bulk mute/solo, track and channel colours.
-- Piano roll notes and quantize, scale/raga melody and chords, step sequencer, MIDI export.
+- Piano roll notes (with auto-channel retargeting) and quantize, scale/raga melody and chords, step sequencer, MIDI export.
 - Patterns: list, select, rename, length, new, clone; timeline markers.
 - Playlist tracks: list, mute, solo, rename, colour; arrangement selection and markers.
+- Windows workflow automation & hybrid Playlist arranger: auto Piano Roll focus, `Ctrl+L` channel-to-mixer routing, F8 stock instrument/effect loading, calibrated Playlist clip placement & arrangement builder (with visual dry-run & bounds checks), `PAT`/`SONG` mode switch, `Ctrl+S` save, and `Ctrl+R` WAV export with spectral/clipping mix analysis.
 - Plugin deep control (also for channel-rack instruments): overview, parameter search, calibration to real units, set by real value, musical intents.
 - Audio analysis: tempo and key, melody, chords and drums to MIDI.
 
 ## Next
 
-1. **Fewer, clearer tools.** Group the 96 tools by what they control (about 22), so they cost fewer tokens and are easier for a model to pick.
+1. **Fewer, clearer tools.** Group the 113 tools by what they control (about 22–30), so they cost fewer tokens and are easier for a model to pick.
 2. **Patcher presets as a plugin loader** (#39): the assistant writes a Patcher preset, you drag it in once, and it can then drive every exposed control.
 3. **"What changed?"** A plain-language list of this session's changes, with undo for all of them.
 4. **Larger replies in one round trip.** Replies are capped at about 600 bytes today, so long lists are paged.
