@@ -6,7 +6,7 @@
 
 **Repository:** [github.com/emirgms-creator/flstudio-agent-mcp](https://github.com/emirgms-creator/flstudio-agent-mcp) — 22 consolidated tools (121 actions) and setup.
 
-[![PyPI](https://img.shields.io/pypi/v/fl-studio-mcp)](https://pypi.org/project/fl-studio-mcp/)
+[![CI](https://github.com/emirgms-creator/flstudio-agent-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/emirgms-creator/flstudio-agent-mcp/actions/workflows/ci.yml)
 ![status](https://img.shields.io/badge/status-beta-yellow)
 ![license](https://img.shields.io/badge/license-MIT-green)
 ![python](https://img.shields.io/badge/python-3.10+-blue)
