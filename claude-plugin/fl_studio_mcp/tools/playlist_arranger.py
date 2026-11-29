@@ -79,7 +79,13 @@ def _save_calibration(data: dict) -> None:
     _CAL_PATH.write_text(json.dumps(data, indent=2), encoding="utf-8")
 
 
-def _cell_screen_xy(cal: dict, bar: float, track: int, win_rect: Optional[dict]) -> tuple[int, int]:
+def _cell_screen_xy(
+    cal: dict,
+    bar: float,
+    track: int,
+    win_rect: Optional[dict],
+    scroll_offset_bars: Optional[float] = None,
+) -> tuple[int, int]:
     """Compute absolute screen (x, y) for a 1-based (bar, track) cell."""
     ox = float(cal["origin_x"])
     oy = float(cal["origin_y"])
@@ -88,7 +94,8 @@ def _cell_screen_xy(cal: dict, bar: float, track: int, win_rect: Optional[dict])
         oy += float(win_rect["top"])
     px_bar = float(cal["px_per_bar"])
     px_tr = float(cal["px_per_track"])
-    x = int(round(ox + (float(bar) - 1.0) * px_bar + px_bar * 0.25))
+    offset = float(cal.get("scroll_offset_bars", 0.0)) if scroll_offset_bars is None else float(scroll_offset_bars)
+    x = int(round(ox + (float(bar) - 1.0 - offset) * px_bar + px_bar * 0.25))
     y = int(round(oy + (int(track) - 1) * px_tr + px_tr * 0.50))
     return x, y
 
@@ -318,4 +325,107 @@ def register(mcp: FastMCP) -> None:
             "ok": True,
             "total_clips": len(all_targets),
             "targets": all_targets,
+        }
+
+    @mcp.tool(annotations={"title": "Delete a Playlist clip at a calibrated cell", **_WR})
+    def fl_playlist_delete_clip(
+        track: Annotated[int, Field(ge=1, le=500, description="1-based Playlist track row.")],
+        bar: Annotated[float, Field(ge=1.0, description="1-based bar position inside the clip to delete.")],
+        dry_run: Annotated[bool, Field(description="If True, render a visual crosshair preview without clicking.")] = False,
+    ) -> dict:
+        """Right-click a calibrated (bar, track) cell in FL Studio's Playlist Draw tool (P) to delete a clip."""
+        cal = _load_calibration()
+        if not cal:
+            return {
+                "ok": False,
+                "error": "Playlist grid is not calibrated yet. Call fl_playlist_calibrate_grid first.",
+            }
+        win_rect = _fl_window_rect()
+        x, y = _cell_screen_xy(cal, float(bar), int(track), win_rect)
+        target = [{"track": int(track), "bar": float(bar), "x": x, "y": y}]
+
+        if dry_run or safety.is_dry_run():
+            preview_path = _render_preview_overlay(target, win_rect) if dry_run else None
+            return {"ok": True, "dry_run": True, "target": target[0], "preview_image": preview_path}
+
+        if sys.platform != "win32":
+            return {"ok": False, "error": "Playlist clip deletion is currently implemented for Windows."}
+
+        oob = _out_of_bounds_points(target, win_rect)
+        if oob:
+            return {
+                "ok": False,
+                "error": "Target clip falls outside the visible FL Studio window; scroll or recalibrate Playlist first.",
+                "out_of_bounds": oob,
+                "fl_window": win_rect,
+            }
+
+        import pyautogui
+
+        bridge = get_bridge()
+        bridge.call(protocol.CMD_FOCUS_PLAYLIST)
+        hwnd = find_fl_hwnd()
+        if hwnd:
+            force_focus(hwnd)
+        time.sleep(0.2)
+        trigger_hotkey(["p"], settle=0.1, focus_fl=False)
+        time.sleep(0.1)
+        pyautogui.click(x, y, button="right")
+        time.sleep(0.2)
+        return {"ok": True, "deleted_at": target[0]}
+
+    @mcp.tool(annotations={"title": "Set or scroll Playlist horizontal bar offset", **_WR})
+    def fl_playlist_scroll(
+        offset_bars: Annotated[float, Field(ge=0.0, le=512.0, description="New horizontal scroll offset in bars (0.0 = Bar 1 at origin_x).")],
+        send_wheel_notches: Annotated[int, Field(ge=-200, le=200, description="Optional Shift+MouseWheel notches to physically scroll Playlist right (negative) or left (positive). 0 = update calibration offset only.")] = 0,
+        dry_run: Annotated[bool, Field(description="Preview without modifying calibration or scrolling.")] = False,
+    ) -> dict:
+        """Update the Playlist calibration's horizontal bar offset (and optionally scroll FL Playlist) for 64-128+ bar songs."""
+        cal = _load_calibration()
+        if not cal:
+            return {
+                "ok": False,
+                "error": "Playlist grid is not calibrated yet. Call fl_playlist_calibrate_grid first.",
+            }
+        prev_offset = float(cal.get("scroll_offset_bars", 0.0))
+        if dry_run or safety.is_dry_run():
+            return {
+                "ok": True,
+                "dry_run": True,
+                "previous_offset_bars": prev_offset,
+                "new_offset_bars": float(offset_bars),
+                "send_wheel_notches": int(send_wheel_notches),
+            }
+
+        if send_wheel_notches != 0:
+            if sys.platform != "win32":
+                return {"ok": False, "error": "Physical Playlist scrolling is currently implemented for Windows."}
+            win_rect = _fl_window_rect()
+            cx, cy = _cell_screen_xy(cal, prev_offset + 2.0, 1, win_rect, scroll_offset_bars=prev_offset)
+            oob = _out_of_bounds_points([{"x": cx, "y": cy}], win_rect)
+            if oob:
+                return {"ok": False, "error": "Playlist viewport center is outside FL window bounds.", "fl_window": win_rect}
+            import pyautogui
+
+            bridge = get_bridge()
+            bridge.call(protocol.CMD_FOCUS_PLAYLIST)
+            hwnd = find_fl_hwnd()
+            if hwnd:
+                force_focus(hwnd)
+            time.sleep(0.15)
+            pyautogui.moveTo(cx, cy)
+            pyautogui.keyDown("shift")
+            try:
+                pyautogui.scroll(int(send_wheel_notches), x=cx, y=cy)
+            finally:
+                pyautogui.keyUp("shift")
+            time.sleep(0.15)
+
+        cal["scroll_offset_bars"] = float(offset_bars)
+        _save_calibration(cal)
+        return {
+            "ok": True,
+            "previous_offset_bars": prev_offset,
+            "scroll_offset_bars": float(offset_bars),
+            "sent_wheel_notches": int(send_wheel_notches),
         }

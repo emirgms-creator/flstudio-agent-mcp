@@ -210,6 +210,7 @@ _WIN_VK = {
     "minus": 0xBD,
     "plus": 0xBB,
     "period": 0xBE,
+    "apps": 0x5D,
 }
 
 _DPI_INITIALIZED = False

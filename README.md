@@ -21,7 +21,7 @@
 
 `flstudio-mcp` is a Model Context Protocol (MCP) server that connects FL Studio to AI assistants: Claude Code, Claude Desktop, Cursor, Codex, or any other MCP client. Ask for a mix diagnosis, a vocal chain, a chord progression in a particular scale, or a full arrangement, and the assistant carries it out inside your open FL Studio project through FL's scripting API and a set of calibrated, safety-checked tools.
 
-- **113 tools** for the mixer, plugins, piano roll, step sequencer, patterns, playlist, routing, transport, and Windows workflow automation
+- **121 tools** for the mixer, plugins, piano roll, step sequencer, patterns, playlist, routing, transport, sample discovery, beat workspace setup, mastering analysis, and Windows workflow automation
 - **One-command setup on macOS**, with no MIDI configuration
 - **Every change can be undone**, and an undo never touches a different project
 - **Windows and macOS**, FL Studio 2025 and 2026
@@ -99,7 +99,7 @@ release: `uvx --from git+https://github.com/rosasynthesiz/flstudio-mcp fl-studio
 - **Chords-to-MIDI** transcription of polyphonic audio (keys, piano, guitar) with Spotify's Basic Pitch, as notes for the piano roll or a `.mid` file.
 - **Drums to MIDI**: a drum loop or stem to kick, snare, clap, closed and open hi-hat, aligned to the beat, as a `.mid` or straight into the step sequencer of the channels you choose (one undo step).
 
-The server exposes 113 tools, plus 6 live resources (project, mixer, transport, channels, patterns, status) that Claude can read directly.
+The server exposes 121 tools, plus 6 live resources (project, mixer, transport, channels, patterns, status) that Claude can read directly.
 
 ## What sets it apart
 
@@ -235,7 +235,7 @@ Or in one line from your terminal:
 claude plugin install rosa-fl-studio --marketplace rosasynthesiz/flstudio-mcp
 ```
 
-The plugin lives in the `claude-plugin/` folder. It adds the `flstudio` MCP server with all 113 tools and a skill that teaches Claude how to use them.
+The plugin lives in the `claude-plugin/` folder. It adds the `flstudio` MCP server with all 121 tools and a skill that teaches Claude how to use them.
 
 - **What runs:** Claude Code starts `uv run` on `claude-plugin/server.py`, a bundled copy of this server, with the dependency versions pinned in `claude-plugin/uv.lock`. `uv` downloads those pinned packages from PyPI the first time it runs, as prebuilt wheels only.
 - **What it needs:** [uv](https://docs.astral.sh/uv/) installed, Python 3.11 or 3.12 already installed (the plugin does not download Python), and FL Studio 2025 or newer. Do the one-time setup described in [Setup](#setup) first (macOS: `fl-studio-mcp setup`; Windows: loopMIDI ports and the MIDI Settings step). Without it, `fl_ping` tells Claude which step is missing.
@@ -273,7 +273,11 @@ Plain-language prompts:
 
 ## Tools
 
-113 tools, grouped by area.
+**22 consolidated domain tools by default** (`FLSTUDIO_MCP_TOOL_MODE=compact`, ~82% less LLM context) covering all **121 underlying capabilities** (set `FLSTUDIO_MCP_TOOL_MODE=full` to expose all 121 individual tools).
+
+Consolidated domain tools: `fl_ping`, `fl_status`, `fl_transport`, `fl_safety`, `fl_mixer`, `fl_channel`, `fl_routing`, `fl_mix_doctor`, `fl_mix_intent`, `fl_plugin`, `fl_library`, `fl_pattern`, `fl_steps`, `fl_piano_roll`, `fl_playlist`, `fl_arranger`, `fl_samples`, `fl_beat_workspace`, `fl_stock_loader`, `fl_audio`, `fl_export`, `fl_ui`.
+
+Full 121-tool reference, grouped by area:
 
 ### Transport
 
@@ -432,11 +436,19 @@ All plugin tools also reach channel-rack instruments: pass `slot=-1` and the cha
 - `fl_type_text` — Type ASCII text into the active FL Studio search/input box.
 - `fl_add_stock_effect` — Load an effect onto a Mixer track via Plugin Picker (`F8`) with slot verification.
 - `fl_add_stock_instrument` — Load an instrument into Channel Rack via Plugin Picker (`F8`), optionally routing to a Mixer track.
-- `fl_export_wav` — Switch to `SONG` mode, export to WAV (`Ctrl+R`), wait for render completion, and run spectral/clipping analysis.
+- `fl_export_wav` — Switch to `SONG` mode, export to WAV (`Ctrl+R`), wait for render completion, and run LUFS/True Peak/stereo/5-band mastering analysis.
+- `fl_analyze_master` — Run offline ITU-R BS.1770-4 Integrated LUFS, 4x True Peak (dBTP), stereo phase correlation, and 5-band spectral analysis on any audio file.
+- `fl_list_samples` — Scan FL Studio's stock Packs (version-agnostic) and optional user folders by drum role (`808`, `kick`, `snare`, `clap`, `closed_hat`, `open_hat`, `perc`, `fx`, `loop`).
+- `fl_load_sample` — Load a sample into a new Channel Rack channel via FL Browser Smart Find + API verification, with optional rename, color, and `Ctrl+L` routing.
+- `fl_set_channel_pitch` — Tune a channel (e.g. 808 or one-shot) in semitones via FL API (reversible).
+- `fl_list_beat_templates` — List built-in genre beat workspace blueprints (`trap`, `drill`, `boombap`, `lofi`, `afro`).
+- `fl_setup_beat_workspace` — Configure BPM, Mixer track names & colors, Drum/Melody bus routing, and 0% silent Kick → 808 sidechain in one call (Trial & Full compatible).
 - `fl_playlist_get_calibration` — Read saved Playlist grid calibration and current FL Studio window bounds.
 - `fl_playlist_calibrate_grid` — Save Playlist bar/track pixel geometry and render a crosshair verification preview PNG.
 - `fl_place_playlist_clip` — Place pattern clip(s) on the Playlist at calibrated `(bar, track)` cells (with dry-run preview & bounds check).
 - `fl_build_arrangement` — Place a full multi-section arrangement onto the Playlist using calibrated coordinates.
+- `fl_playlist_delete_clip` — Delete a Playlist clip at a calibrated `(bar, track)` cell via right-click (with dry-run preview & bounds check).
+- `fl_playlist_scroll` — Set or scroll the Playlist horizontal bar offset for 64–128+ bar arrangements.
 
 ## Architecture
 

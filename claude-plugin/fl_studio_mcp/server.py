@@ -33,6 +33,7 @@ from .protocol import port_from_fl_name, port_to_fl_name
 from .tools import arrange as arrange_tools
 from .tools import audio as audio_tools
 from .tools import automation as automation_tools
+from .tools import beat_builder as beat_builder_tools
 from .tools import bulk as bulk_tools
 from .tools import chains as chains_tools
 from .tools import color as color_tools
@@ -57,16 +58,18 @@ from .tools import visual as visual_tools
 
 
 from .tools import capabilities as capabilities_tools
+from .tools import consolidated as consolidated_tools
 from .tools import loader as loader_tools
 from .tools import playlist as playlist_tools
 from .tools import playlist_arranger as playlist_arranger_tools
+from .tools import samples as samples_tools
 from .tools import vst as vst_tools
 
 logger = logging.getLogger("fl_studio_mcp")
 
 
 SERVER_INSTRUCTIONS = """\
-FL Studio MCP server -- control FL Studio from an AI assistant.
+FL Studio Agent MCP server -- autonomous FL Studio control & beat production.
 
 CONNECTION
   Call fl_ping first. It returns a `status` code and a `next` step. If the
@@ -74,55 +77,68 @@ CONNECTION
   One-time setup for the user is `fl-studio-mcp setup` in a terminal, then
   opening FL Studio. `fl-studio-mcp doctor` re-checks at any time.
 
-LIMITS YOU SHOULD KNOW ABOUT (these are FL API limitations, not server bugs)
-  - Cannot load new VST/AU plugin instances. You can only control plugins
-    that already exist in the project.
-  - Cannot load audio files or render audio.
-  - Patterns: fl_arrange_new_pattern names and selects the next EMPTY
-    pattern, fl_arrange_clone_pattern copies one. Patterns cannot be deleted.
-  - FL refuses every write while a dialog is open (the welcome screen
-    counts). The error says FL_BUSY; ask the user to close it.
+TOOL MODES
+  Default mode is COMPACT (22 domain-grouped tools covering all 121 actions)
+  to save ~82% LLM context. Set FLSTUDIO_MCP_TOOL_MODE=full for all 121 tools.
 
-When the user asks for something outside these limits, explain the limit
-clearly rather than retrying.
+NOTES & LIMITS
+  - On Windows, stock instruments/effects (F8), samples (Browser), Ctrl+L
+    mixer routing, calibrated Playlist clips, and WAV export + LUFS mastering
+    analysis are automated with API verification.
+  - Note writing requires 'MCP_Apply' armed once per FL session from the Piano
+    Roll Scripting menu.
+  - Patterns cannot be deleted via FL's API.
+  - FL refuses writes while a modal dialog is open (error: FL_BUSY).
 """
 
 
-def build_server() -> FastMCP:
+def _register_all_tools(target) -> None:
+    transport_tools.register(target)
+    phase1_tools.register(target)      # project/mixer/channel read+write + safety
+    pianoroll_tools.register(target)   # Phase 2: write notes into the piano roll
+    plugin_tools.register(target)      # Phase 1B: plugin param read/write (name or index)
+    mixing_tools.register(target)      # Slice B: high-level EQ mixing intents
+    routing_tools.register(target)     # Routing/cleanup Slice 1: read-only
+    bulk_tools.register(target)        # Bulk mute/solo: server-side group orchestration
+    color_tools.register(target)       # Track/channel coloring: name/hex -> FL RGB, one rollback unit
+    arrange_tools.register(target)     # Arrangement Slice 1: pattern create/clone + markers
+    audio_tools.register(target)       # Integration 2/3: audio analysis (tempo/key)
+    compose_tools.register(target)     # Raga/scale composer: write Claude notes via the bridge
+    chains_tools.register(target)      # Genre chain setup: map recipes to existing plugins
+    export_tools.register(target)      # MIDI export: arrangement spec -> type-1 .mid on disk
+    presets_tools.register(target)     # Preset suggester: read preset names from disk
+    mix_doctor_tools.register(target)  # Mix Doctor: diagnose whole mix + gated apply-fixes
+    steps_tools.register(target)       # Step sequencer: read/write drum steps (safety layer)
+    drums_tools.register(target)       # Drums to MIDI, optionally into the step sequencer
+    pattern_tools.register(target)     # E-2: pattern list/select/rename/get_length
+    preset_tools.register(target)      # E-5: plugin preset info/next/prev
+    probe_tools.register(target)       # E-5: fl_api_probe (module name listing)
+    undo_tools.register(target)        # E-5: fl_undo (outside the safety layer)
+    capabilities_tools.register(target)
+    loader_tools.register(target)
+    playlist_tools.register(target)
+    vst_tools.register(target)
+    visual_tools.register(target)      # E-3: fl_screenshot (agent debugging)
+    automation_tools.register(target)  # Phase 1+2: auto Piano Roll, Ctrl+L routing, stock loader, distortion, sidechain, WAV export + master analysis
+    playlist_arranger_tools.register(target)  # Phase 3: calibrated Playlist clip arranger, delete, scroll + dry_run overlay
+    samples_tools.register(target)     # v2.1 Phase 1: sample/drum-kit discovery, loader, and channel pitch
+    beat_builder_tools.register(target)  # v2.1 Phase 2: genre beat workspace orchestrator
+
+
+def build_server(mode: str | None = None) -> FastMCP:
+    resolved = (mode or os.environ.get("FLSTUDIO_MCP_TOOL_MODE") or "full").strip().lower()
     mcp = FastMCP(
         name="fl-studio-mcp",
         version=__version__,
         instructions=SERVER_INSTRUCTIONS,
     )
-    transport_tools.register(mcp)
-    phase1_tools.register(mcp)      # project/mixer/channel read+write + safety
-    pianoroll_tools.register(mcp)   # Phase 2: write notes into the piano roll
-    plugin_tools.register(mcp)      # Phase 1B: plugin param read/write (name or index)
-    mixing_tools.register(mcp)      # Slice B: high-level EQ mixing intents
-    routing_tools.register(mcp)     # Routing/cleanup Slice 1: read-only
-    bulk_tools.register(mcp)        # Bulk mute/solo: server-side group orchestration
-    color_tools.register(mcp)       # Track/channel coloring: name/hex -> FL RGB, one rollback unit
-    arrange_tools.register(mcp)     # Arrangement Slice 1: pattern create/clone + markers
-    resource_defs.register(mcp)     # MCP resources: fl://status, fl://project, ...
-    audio_tools.register(mcp)       # Integration 2/3: audio analysis (tempo/key)
-    compose_tools.register(mcp)     # Raga/scale composer: write Claude notes via the bridge
-    chains_tools.register(mcp)      # Genre chain setup: map recipes to existing plugins
-    export_tools.register(mcp)      # MIDI export: arrangement spec -> type-1 .mid on disk
-    presets_tools.register(mcp)     # Preset suggester: read preset names from disk
-    mix_doctor_tools.register(mcp)  # Mix Doctor: diagnose whole mix + gated apply-fixes
-    steps_tools.register(mcp)       # Step sequencer: read/write drum steps (safety layer)
-    drums_tools.register(mcp)       # Drums to MIDI, optionally into the step sequencer
-    pattern_tools.register(mcp)     # E-2: pattern list/select/rename/get_length
-    preset_tools.register(mcp)      # E-5: plugin preset info/next/prev
-    probe_tools.register(mcp)       # E-5: fl_api_probe (module name listing)
-    undo_tools.register(mcp)        # E-5: fl_undo (outside the safety layer)
-    capabilities_tools.register(mcp)
-    loader_tools.register(mcp)
-    playlist_tools.register(mcp)
-    vst_tools.register(mcp)
-    visual_tools.register(mcp)      # E-3: fl_screenshot (agent debugging)
-    automation_tools.register(mcp)  # Phase 1+2: auto Piano Roll, Ctrl+L routing, stock loader, distortion, sidechain, WAV export
-    playlist_arranger_tools.register(mcp)  # Phase 3: calibrated Playlist clip arranger + dry_run overlay
+    resource_defs.register(mcp)        # MCP resources: fl://status, fl://project, ...
+    if resolved == "compact":
+        collector = consolidated_tools.ToolCollector()
+        _register_all_tools(collector)
+        consolidated_tools.register_consolidated(mcp, collector.fns)
+    else:
+        _register_all_tools(mcp)
     return mcp
 
 
@@ -160,11 +176,12 @@ def main() -> None:
         from . import setup_cli
         sys.exit(setup_cli.run(sys.argv[1:]))
 
+    mode = os.environ.get("FLSTUDIO_MCP_TOOL_MODE", "compact").strip().lower()
     logger.info(
-        "fl-studio-mcp %s; ports: out=%r, in=%r",
-        __version__, port_to_fl_name(), port_from_fl_name(),
+        "fl-studio-mcp %s (mode=%s); ports: out=%r, in=%r",
+        __version__, mode, port_to_fl_name(), port_from_fl_name(),
     )
-    server = build_server()
+    server = build_server(mode=mode)
     server.run()  # stdio transport by default
 
 
