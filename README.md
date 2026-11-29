@@ -1,6 +1,8 @@
-# FL Studio MCP — control FL Studio with Claude, Cursor and other AI assistants
+# FL Studio Agent MCP — autonomous FL Studio control with AI assistants
 
-**The MCP server for FL Studio (Fruity Loops): AI mixing, mix diagnosis, plugin control, piano roll and drum patterns, in plain language.**
+> Based on [rosasynthesiz/flstudio-mcp](https://github.com/rosasynthesiz/flstudio-mcp) (MIT), extended in **flstudio-agent-mcp** with Windows workflow automation, silent sidechain routing, calibrated Playlist arrangement, and WAV export/analysis for hands-off beat production.
+
+**The MCP server for FL Studio (Fruity Loops): AI mixing, mix diagnosis, plugin control, piano roll, drum patterns, and automated beat workflow in plain language.**
 
 **Website:** [rosasynthesiz.com/products/fl-studio-mcp](https://rosasynthesiz.com/products/fl-studio-mcp): what it does, all 96 tools and setup.
 
