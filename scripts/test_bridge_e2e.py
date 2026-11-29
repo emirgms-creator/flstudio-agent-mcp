@@ -153,27 +153,28 @@ def main() -> int:
         server.stdin.flush()
 
         check("fl_ping via MCP", tool("fl_ping").get("alive") is True)
-        check("fl_get_tempo via MCP", tool("fl_get_tempo").get("bpm") == 128.0)
-        state = tool("fl_get_project_state")
-        check("fl_get_project_state over MIDI",
+        check("fl_transport(get_tempo) via MCP",
+              tool("fl_transport", {"action": "get_tempo"}).get("bpm") == 128.0)
+        state = tool("fl_status", {"action": "project_state"})
+        check("fl_status(project_state) over MIDI",
               state.get("channel_count") == 3 and state.get("mixer_track_count") == 4, str(state))
-        names = [t["name"] for t in tool("fl_get_mixer_state").get("tracks", [])]
-        check("fl_get_mixer_state reads the mixer", names[:2] == ["Master", "Keys"], str(names))
-        w = tool("fl_set_mixer_volume", {"track": 1, "value": -6.0, "unit": "db"})
-        check("fl_set_mixer_volume writes over MIDI (safety layer)",
+        names = [t["name"] for t in tool("fl_mixer", {"action": "state"}).get("tracks", [])]
+        check("fl_mixer(state) reads the mixer", names[:2] == ["Master", "Keys"], str(names))
+        w = tool("fl_mixer", {"action": "volume", "params": {"track": 1, "value": -6.0, "unit": "db"}})
+        check("fl_mixer(volume) writes over MIDI (safety layer)",
               w.get("ok") and abs(w["after"]["vol_db"] + 6.0) < 0.1, str(w)[:200])
-        tool("fl_rollback_last_change")
-        back = [t for t in tool("fl_get_mixer_state")["tracks"] if t["i"] == 1][0]
+        tool("fl_safety", {"action": "rollback"})
+        back = [t for t in tool("fl_mixer", {"action": "state"})["tracks"] if t["i"] == 1][0]
         check("undo restores the volume", abs(back["vol_db"]) < 0.1, str(back))
 
-        w = tool("fl_set_step_grid", {"channel": 0, "pattern": "x...x...x...x..."})
-        check("fl_set_step_grid writes drum steps over MIDI", w.get("ok") and
+        w = tool("fl_steps", {"action": "set", "params": {"channel": 0, "pattern": "x...x...x...x..."}})
+        check("fl_steps(set) writes drum steps over MIDI", w.get("ok") and
               w["after"]["steps"] == [0, 4, 8, 12], str(w)[:200])
-        g = tool("fl_get_step_grid", {"channel": 0})
-        check("fl_get_step_grid reads them back", g.get("pattern_string") == "x...x...x...x...")
-        tool("fl_rollback_last_change")
+        g = tool("fl_steps", {"action": "get", "params": {"channel": 0}})
+        check("fl_steps(get) reads them back", g.get("pattern_string") == "x...x...x...x...")
+        tool("fl_safety", {"action": "rollback"})
         check("undo clears the drum steps",
-              tool("fl_get_step_grid", {"channel": 0}).get("pattern_string") == "." * 16)
+              tool("fl_steps", {"action": "get", "params": {"channel": 0}}).get("pattern_string") == "." * 16)
     except queue.Empty:
         check("MCP server answered in time", False)
     finally:
