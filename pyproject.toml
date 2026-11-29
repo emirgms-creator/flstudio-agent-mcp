@@ -10,6 +10,7 @@ readme = "README.md"
 license = { text = "MIT" }
 authors = [
     { name = "rosasynthesiz" },
+    { name = "emirgms-creator", email = "emirgumus2010@gmail.com" },
 ]
 requires-python = ">=3.10"
 keywords = ["mcp", "mcp-server", "model-context-protocol", "fl-studio", "flstudio", "fruity-loops", "fruityloops", "daw", "music-production", "mixing", "midi", "ai", "ai-music", "claude", "cursor", "codex"]
@@ -86,9 +87,9 @@ fl-studio-mcp = "fl_studio_mcp.server:main"
 fl-studio-mcp-daemon = "fl_studio_mcp.daemon:main"
 
 [project.urls]
-Homepage = "https://rosasynthesiz.com/products/fl-studio-mcp"
-Repository = "https://github.com/rosasynthesiz/flstudio-mcp"
-Issues = "https://github.com/rosasynthesiz/flstudio-mcp/issues"
+Homepage = "https://github.com/emirgms-creator/flstudio-agent-mcp"
+Repository = "https://github.com/emirgms-creator/flstudio-agent-mcp"
+Issues = "https://github.com/emirgms-creator/flstudio-agent-mcp/issues"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/fl_studio_mcp"]

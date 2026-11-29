@@ -4,14 +4,14 @@
 
 | Version | Supported |
 |---|---|
-| 1.0.x (latest PyPI release / main) | Yes |
-| < 1.0 | No |
+| 2.0.x (main) | Yes |
+| < 2.0 | No |
 
 ## Reporting a vulnerability
 
 Please **do not open a public issue** for security problems.
 
-Email **rosasynthesiz@gmail.com** with "flstudio-mcp security" in the subject, or use
+Email **emirgumus2010@gmail.com** with "flstudio-agent-mcp security" in the subject, or use
 GitHub's private vulnerability reporting ("Report a vulnerability" under the
 Security tab) if it is enabled. Include:
 
