@@ -22,7 +22,7 @@ from ..connection import (
     get_bridge,
 )
 
-_SETUP_DOCS = "https://github.com/rosasynthesiz/flstudio-mcp#setup"
+_SETUP_DOCS = "https://github.com/emirgms-creator/flstudio-agent-mcp#setup"
 
 
 def _ping_without_setup() -> dict:

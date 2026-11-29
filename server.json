@@ -1,9 +1,9 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "name": "io.github.rosasynthesiz/flstudio-mcp",
-  "description": "FL Studio MCP server: AI mixing, mix diagnosis, plugin control, patterns and composition.",
+  "name": "io.github.emirgms-creator/flstudio-agent-mcp",
+  "description": "FL Studio Agent MCP server: autonomous beat production, AI mixing, LUFS mastering analysis, plugin control, patterns, and playlist arrangement.",
   "repository": {
-    "url": "https://github.com/rosasynthesiz/flstudio-mcp",
+    "url": "https://github.com/emirgms-creator/flstudio-agent-mcp",
     "source": "github"
   },
   "version": "2.0.0",

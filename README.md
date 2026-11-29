@@ -4,7 +4,7 @@
 
 **The MCP server for FL Studio (Fruity Loops): AI mixing, mix diagnosis, plugin control, piano roll, drum patterns, and automated beat workflow in plain language.**
 
-**Website:** [rosasynthesiz.com/products/fl-studio-mcp](https://rosasynthesiz.com/products/fl-studio-mcp): what it does, all 96 tools and setup.
+**Repository:** [github.com/emirgms-creator/flstudio-agent-mcp](https://github.com/emirgms-creator/flstudio-agent-mcp) — 22 consolidated tools (121 actions) and setup.
 
 [![PyPI](https://img.shields.io/pypi/v/fl-studio-mcp)](https://pypi.org/project/fl-studio-mcp/)
 ![status](https://img.shields.io/badge/status-beta-yellow)
@@ -13,7 +13,7 @@
 ![platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS-blue)
 ![FL Studio](https://img.shields.io/badge/FL%20Studio-2025%2B-orange)
 
-![Claude diagnosing and fixing a mix in FL Studio](https://raw.githubusercontent.com/rosasynthesiz/flstudio-mcp/main/docs/demo.gif)
+![Claude diagnosing and fixing a mix in FL Studio](https://raw.githubusercontent.com/emirgms-creator/flstudio-agent-mcp/main/docs/demo.gif)
 
 *Claude diagnosing and fixing a mix in FL Studio through natural language.*
 
@@ -51,8 +51,8 @@ uvx fl-studio-mcp connect
 
 ```bat
 :: first: in loopMIDI, create two ports named exactly "FLStudioMCP RX" and "FLStudioMCP TX"
-git clone https://github.com/rosasynthesiz/flstudio-mcp.git
-cd flstudio-mcp
+git clone https://github.com/emirgms-creator/flstudio-agent-mcp.git
+cd flstudio-agent-mcp
 scripts\install_windows.bat
 ```
 
@@ -65,7 +65,7 @@ stage and prints one status and the one next step.
 
 `uvx` comes with [uv](https://docs.astral.sh/uv/). Without it: `pip install fl-studio-mcp`,
 then `fl-studio-mcp setup`. To run the newest code from GitHub instead of the
-release: `uvx --from git+https://github.com/rosasynthesiz/flstudio-mcp fl-studio-mcp setup`.
+release: `uvx --from git+https://github.com/emirgms-creator/flstudio-agent-mcp fl-studio-mcp setup`.
 
 ## Capabilities
 
@@ -166,8 +166,8 @@ Windows cannot create MIDI ports from a program, so loopMIDI is still needed.
    - Keep loopMIDI running (it can start with Windows).
 2. **Install:**
    ```bat
-   git clone https://github.com/rosasynthesiz/flstudio-mcp
-   cd flstudio-mcp
+   git clone https://github.com/emirgms-creator/flstudio-agent-mcp
+   cd flstudio-agent-mcp
    scripts\install_windows.bat
    ```
    The server goes into a `.venv` folder inside the repo, using Python
@@ -217,7 +217,7 @@ was made in. An entry from another project is refused, never applied.
 
 After updating, run `setup` again and restart FL Studio so the controller and
 the server are the same version (`doctor` reports a mismatch). See
-[bridge correctness regressions](https://github.com/rosasynthesiz/flstudio-mcp/blob/main/docs/bridge-correctness-regressions.md) for
+[bridge correctness regressions](https://github.com/emirgms-creator/flstudio-agent-mcp/blob/main/docs/bridge-correctness-regressions.md) for
 numeric JSON compatibility, dry-run behavior, and localized parameter names.
 
 ## Install as a Claude plugin
@@ -225,14 +225,14 @@ numeric JSON compatibility, dry-run behavior, and localized parameter names.
 This repository is also a Claude Code plugin marketplace. In Claude Code run:
 
 ```
-/plugin marketplace add rosasynthesiz/flstudio-mcp
-/plugin install rosa-fl-studio@flstudio-mcp
+/plugin marketplace add emirgms-creator/flstudio-agent-mcp
+/plugin install flstudio-agent@flstudio-agent-mcp
 ```
 
 Or in one line from your terminal:
 
 ```bash
-claude plugin install rosa-fl-studio --marketplace rosasynthesiz/flstudio-mcp
+claude plugin install flstudio-agent --marketplace emirgms-creator/flstudio-agent-mcp
 ```
 
 The plugin lives in the `claude-plugin/` folder. It adds the `flstudio` MCP server with all 121 tools and a skill that teaches Claude how to use them.
@@ -454,7 +454,7 @@ All plugin tools also reach channel-rack instruments: pass `slot=-1` and the cha
 
 A thin controller script runs inside FL Studio and returns only cheap, raw data; all judgement — diagnosis, calibration, planning — happens server-side. The two talk over MIDI SysEx, the only channel FL's script sandbox allows. The first MCP server to start owns the MIDI ports and shares them on a local socket, so several clients can use one FL Studio at once. Note authoring uses a generated pyscript bridge: the server re-triggers the armed `MCP_Apply` script with the platform run-last-script shortcut after a brief window focus. Every project-modifying tool routes through a snapshot → write → readback → rollback safety layer backed by a change log that is tied to the open project.
 
-Design notes and findings are in [`docs/`](https://github.com/rosasynthesiz/flstudio-mcp/tree/main/docs).
+Design notes and findings are in [`docs/`](https://github.com/emirgms-creator/flstudio-agent-mcp/tree/main/docs).
 
 ## FAQ
 
@@ -481,10 +481,10 @@ Yes. MIT licence, open source.
 
 ## License
 
-MIT — see [LICENSE](https://github.com/rosasynthesiz/flstudio-mcp/blob/main/LICENSE).
+MIT — see [LICENSE](https://github.com/emirgms-creator/flstudio-agent-mcp/blob/main/LICENSE).
 
 ## Status & contributing
 
-Beta. Version 2.0.0. Tested live on FL Studio 26.1 on macOS and Windows 11. Linux is untested; contributions are welcome. Issues and pull requests: [github.com/rosasynthesiz/flstudio-mcp](https://github.com/rosasynthesiz/flstudio-mcp).
+Beta. Version 2.0.0. Tested live on FL Studio 26.1 on macOS and Windows 11. Linux is untested; contributions are welcome. Issues and pull requests: [github.com/emirgms-creator/flstudio-agent-mcp](https://github.com/emirgms-creator/flstudio-agent-mcp).
 
-<!-- mcp-name: io.github.rosasynthesiz/flstudio-mcp -->
+<!-- mcp-name: io.github.emirgms-creator/flstudio-agent-mcp -->

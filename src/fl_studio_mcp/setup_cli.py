@@ -28,7 +28,7 @@ from pathlib import Path
 
 from . import __version__, paths, protocol
 
-GIT_SOURCE = "git+https://github.com/rosasynthesiz/flstudio-mcp"
+GIT_SOURCE = "git+https://github.com/emirgms-creator/flstudio-agent-mcp"
 
 # Status code -> the one thing to do next.
 STATUS_HELP = {

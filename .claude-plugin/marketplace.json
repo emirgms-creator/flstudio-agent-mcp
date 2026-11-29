@@ -1,19 +1,19 @@
 {
-  "name": "flstudio-mcp",
+  "name": "flstudio-agent-mcp",
   "owner": {
-    "name": "Rosa Synthesiz",
-    "url": "https://rosasynthesiz.com"
+    "name": "emirgms-creator",
+    "url": "https://github.com/emirgms-creator"
   },
-  "description": "Claude plugins by Rosa Synthesiz for music production.",
+  "description": "Claude plugins for autonomous FL Studio beat production and mixing.",
   "plugins": [
     {
-      "name": "rosa-fl-studio",
+      "name": "flstudio-agent",
       "source": "./claude-plugin",
-      "description": "Control FL Studio from Claude: diagnose a mix, adjust plugin parameters, write piano roll notes, drum patterns and arrangements, with every change logged and reversible. Runs locally and talks to FL Studio over virtual MIDI.",
+      "description": "Control FL Studio from Claude: autonomous beat workspace setup, sample/plugin loading, mixing, LUFS mastering analysis, piano roll notes, drum patterns and playlist arrangements. 22 consolidated tools, logged and reversible.",
       "version": "2.0.0",
-      "homepage": "https://rosasynthesiz.com/products/fl-studio-mcp",
+      "homepage": "https://github.com/emirgms-creator/flstudio-agent-mcp",
       "license": "MIT",
-      "keywords": ["fl-studio", "daw", "music-production", "mixing", "midi", "mcp"]
+      "keywords": ["fl-studio", "daw", "music-production", "beat-making", "mixing", "mastering", "midi", "mcp"]
     }
   ]
 }

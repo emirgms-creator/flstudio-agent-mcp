@@ -1,14 +1,14 @@
 {
-  "name": "rosa-fl-studio",
-  "displayName": "FL Studio MCP by Rosa Synthesiz",
+  "name": "flstudio-agent",
+  "displayName": "FL Studio Agent MCP",
   "version": "2.0.0",
-  "description": "Control FL Studio from Claude: diagnose a mix, adjust plugin parameters, write piano roll notes, drum patterns and arrangements, with every change logged and reversible. Runs locally and talks to FL Studio over virtual MIDI.",
+  "description": "Control FL Studio from Claude: autonomous beat production, sample/plugin loading, mixing, LUFS mastering analysis, piano roll notes, drum patterns and playlist arrangements. 22 consolidated tools, logged and reversible.",
   "author": {
-    "name": "Rosa Synthesiz",
-    "url": "https://rosasynthesiz.com"
+    "name": "emirgms-creator",
+    "url": "https://github.com/emirgms-creator"
   },
-  "homepage": "https://rosasynthesiz.com/products/fl-studio-mcp",
-  "repository": "https://github.com/rosasynthesiz/flstudio-mcp",
+  "homepage": "https://github.com/emirgms-creator/flstudio-agent-mcp",
+  "repository": "https://github.com/emirgms-creator/flstudio-agent-mcp",
   "license": "MIT",
   "keywords": [
     "fl-studio",

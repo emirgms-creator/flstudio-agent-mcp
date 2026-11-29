@@ -64,6 +64,6 @@ First public release.
 ### Removed
 - One-off probes and dead `detect_cleanup` controller code.
 
-[Unreleased]: https://github.com/rosasynthesiz/flstudio-mcp/compare/v2.0.0...HEAD
+[Unreleased]: https://github.com/emirgms-creator/flstudio-agent-mcp/compare/v2.0.0...HEAD
 [2.0.0]: https://github.com/rosasynthesiz/flstudio-mcp/compare/v1.0.0...v2.0.0
 [1.0.0]: https://github.com/rosasynthesiz/flstudio-mcp/releases/tag/v1.0.0

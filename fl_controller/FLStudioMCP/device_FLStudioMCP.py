@@ -1,5 +1,5 @@
 # name=FLStudioMCP
-# url=https://github.com/rosasynthesiz/flstudio-mcp
+# url=https://github.com/emirgms-creator/flstudio-agent-mcp
 # receiveFrom=
 # supportedDevices=FLStudioMCP,FLStudioMCP RX
 """FLStudioMCP controller script -- MIDI SysEx transport.

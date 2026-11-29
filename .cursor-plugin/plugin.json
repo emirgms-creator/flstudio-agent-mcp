@@ -1,14 +1,14 @@
 {
-  "name": "flstudio-mcp",
-  "displayName": "FL Studio MCP",
+  "name": "flstudio-agent-mcp",
+  "displayName": "FL Studio Agent MCP",
   "version": "2.0.0",
-  "description": "FL Studio MCP server: control FL Studio from your AI assistant. Diagnose and fix a mix, set up plugin chains, route and color tracks, and write melodies, chords and drum patterns. Every change is reversible. Windows and macOS.",
+  "description": "FL Studio Agent MCP server: autonomous beat production, mixing, LUFS mastering analysis, plugin chains, routing, and playlist arrangement. 22 consolidated tools. Windows and macOS.",
   "author": {
-    "name": "Rosa Synthesiz",
-    "url": "https://github.com/rosasynthesiz"
+    "name": "emirgms-creator",
+    "url": "https://github.com/emirgms-creator"
   },
-  "homepage": "https://github.com/rosasynthesiz/flstudio-mcp",
-  "repository": "https://github.com/rosasynthesiz/flstudio-mcp",
+  "homepage": "https://github.com/emirgms-creator/flstudio-agent-mcp",
+  "repository": "https://github.com/emirgms-creator/flstudio-agent-mcp",
   "license": "MIT",
   "keywords": [
     "fl-studio",
