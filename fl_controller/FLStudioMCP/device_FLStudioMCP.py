@@ -958,15 +958,28 @@ def _h_channel_routing_summary(p):
 # -- Routing WRITE surface (Slice 2) -----------------------------------------
 
 def _h_mixer_set_route(p):
-    """Enable/disable a send from src -> dst. Thin: one setRouteTo + the
-    required afterRoutingChanged(), then read back the active state."""
+    """Enable/disable a send from src -> dst (and optionally set send level).
+    Thin: one setRouteTo + optional setRouteToLevel + afterRoutingChanged(),
+    then read back the active state."""
     src = int(p["src"])
     dst = int(p["dst"])
     on = bool(p.get("enabled", True))
     mixer.setRouteTo(src, dst, 1 if on else 0)
+    level_set = None
+    if on and "level" in p and p["level"] is not None:
+        lvl = max(0.0, min(1.0, float(p["level"])))
+        if hasattr(mixer, "setRouteToLevel"):
+            try:
+                mixer.setRouteToLevel(src, dst, lvl)
+                level_set = lvl
+            except Exception:
+                level_set = None
     mixer.afterRoutingChanged()
-    return {"src": src, "dst": dst,
-            "enabled": bool(mixer.getRouteSendActive(src, dst))}
+    out = {"src": src, "dst": dst,
+           "enabled": bool(mixer.getRouteSendActive(src, dst))}
+    if level_set is not None:
+        out["level"] = level_set
+    return out
 
 
 # -- Level awareness READ surface (peaks; meaningful only while playing) -----
@@ -1446,6 +1459,7 @@ def _h_channel_select(p):
     """Make one channel the active selection. The Piano roll follows the
     selected channel, so this retargets the note bridge to write into it."""
     idx = int(p["channel"])
+    open_pr = bool(p.get("open_piano_roll", False))
     try:
         channels.selectOneChannel(idx)
     except Exception as e:
@@ -1457,17 +1471,106 @@ def _h_channel_select(p):
     if (wid is not None and hasattr(ui, "getVisible")
             and hasattr(ui, "hideWindow") and hasattr(ui, "showWindow")):
         try:
-            # Preserve closed windows and older APIs whose visibility is unknown.
-            if ui.getVisible(wid):
-                ui.hideWindow(wid)
+            was_visible = bool(ui.getVisible(wid))
+            if was_visible or open_pr:
+                if was_visible:
+                    ui.hideWindow(wid)
                 ui.showWindow(wid)
                 if hasattr(ui, "setFocused"):
                     ui.setFocused(wid)
                 reopened = True
         except Exception:
             reopened = False
+    caption = ""
+    try:
+        if hasattr(ui, "getFocusedFormCaption"):
+            caption = (ui.getFocusedFormCaption() or "")[:64]
+    except Exception:
+        caption = ""
     return {"ok": True, "channel": idx, "name": channels.getChannelName(idx),
-            "selected": channels.channelNumber(), "piano_roll_retargeted": reopened}
+            "selected": channels.channelNumber(), "piano_roll_retargeted": reopened,
+            "focused_caption": caption}
+
+
+def _h_mixer_select_track(p):
+    """Select a mixer track (and optionally show/focus the Mixer window)."""
+    t = int(p["track"])
+    focus_mixer = bool(p.get("focus_mixer", True))
+    try:
+        mixer.setTrackNumber(t)
+    except Exception as e:
+        return {"ok": False, "error": "setTrackNumber: %s" % e}
+    wid = getattr(midi, "widMixer", None)
+    if focus_mixer and wid is not None and hasattr(ui, "showWindow"):
+        try:
+            ui.showWindow(wid)
+            if hasattr(ui, "setFocused"):
+                ui.setFocused(wid)
+        except Exception:
+            pass
+    return {"ok": True, "track": t, "selected_track": mixer.trackNumber(),
+            "name": mixer.getTrackName(t)}
+
+
+def _h_ui_state(p):
+    """Return active UI focus caption + selected channel + selected mixer track."""
+    caption = ""
+    try:
+        if hasattr(ui, "getFocusedFormCaption"):
+            caption = (ui.getFocusedFormCaption() or "")[:80]
+    except Exception:
+        caption = ""
+    ch = None
+    ch_name = ""
+    try:
+        ch = channels.channelNumber()
+        ch_name = channels.getChannelName(ch)
+    except Exception:
+        pass
+    tr = None
+    tr_name = ""
+    try:
+        tr = mixer.trackNumber()
+        tr_name = mixer.getTrackName(tr)
+    except Exception:
+        pass
+    return {"ok": True, "focused_caption": caption,
+            "selected_channel": ch, "selected_channel_name": ch_name,
+            "selected_mixer_track": tr, "selected_mixer_name": tr_name}
+
+
+def _h_focus_playlist(p):
+    """Show and focus the Playlist window."""
+    wid = getattr(midi, "widPlaylist", None)
+    if wid is None or not hasattr(ui, "showWindow"):
+        return {"ok": False, "error": "ui.showWindow / midi.widPlaylist unavailable"}
+    try:
+        ui.showWindow(wid)
+        if hasattr(ui, "setFocused"):
+            ui.setFocused(wid)
+        caption = ui.getFocusedFormCaption() if hasattr(ui, "getFocusedFormCaption") else ""
+        return {"ok": True, "wid_playlist": wid, "focused_caption": (caption or "")[:64]}
+    except Exception as e:
+        return {"ok": False, "error": "focus_playlist: %s" % e}
+
+
+def _h_set_loop_mode(p):
+    """Set PAT (song=False, 0) or SONG (song=True, 1) mode via transport.setLoopMode."""
+    want_song = bool(p.get("song", True))
+    want_val = 1 if want_song else 0
+    try:
+        before = int(transport.getLoopMode())
+        toggled = False
+        if before != want_val:
+            transport.setLoopMode()
+            toggled = True
+        # FL Studio commits setLoopMode() on the next UI tick, so reading
+        # getLoopMode() in the same callback still returns `before`.
+        return {"ok": True, "before": "SONG" if before else "PAT",
+                "after": "SONG" if want_song else "PAT",
+                "toggled": toggled, "song": want_song}
+    except Exception as e:
+        return {"ok": False, "error": "setLoopMode: %s" % e}
 
 
 def _h_arrange_add_marker(p):
@@ -1642,6 +1745,10 @@ _HANDLERS = {
     "arrange_add_marker": _h_arrange_add_marker,
     "channel_select": _h_channel_select,
     "ensure_piano_roll": _h_ensure_piano_roll,
+    "mixer_select_track": _h_mixer_select_track,
+    "ui_state": _h_ui_state,
+    "focus_playlist": _h_focus_playlist,
+    "set_loop_mode": _h_set_loop_mode,
     "pattern_list": _h_pattern_list,
     "channel_get_grid": _h_channel_get_grid,
     "channel_set_grid": _h_channel_set_grid,

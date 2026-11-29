@@ -170,3 +170,231 @@ def trigger_run_last_script(settle=0.35):
         "shortcut": "Ctrl+Alt+Y",
         "error": "Automatic pyscript triggering is only supported on Windows and macOS.",
     }
+
+
+_WIN_VK = {
+    "ctrl": 0x11,
+    "control": 0x11,
+    "alt": 0x12,
+    "menu": 0x12,
+    "shift": 0x10,
+    "enter": 0x0D,
+    "return": 0x0D,
+    "esc": 0x1B,
+    "escape": 0x1B,
+    "tab": 0x09,
+    "space": 0x20,
+    "f1": 0x70,
+    "f2": 0x71,
+    "f3": 0x72,
+    "f4": 0x73,
+    "f5": 0x74,
+    "f6": 0x75,
+    "f7": 0x76,
+    "f8": 0x77,
+    "f9": 0x78,
+    "f10": 0x79,
+    "f11": 0x7A,
+    "f12": 0x7B,
+    "up": 0x26,
+    "down": 0x28,
+    "left": 0x25,
+    "right": 0x27,
+    "home": 0x24,
+    "end": 0x23,
+    "pageup": 0x21,
+    "pagedown": 0x22,
+    "insert": 0x2D,
+    "backspace": 0x08,
+    "delete": 0x2E,
+    "minus": 0xBD,
+    "plus": 0xBB,
+    "period": 0xBE,
+}
+
+_DPI_INITIALIZED = False
+
+
+def ensure_dpi_aware() -> None:
+    """Enable per-monitor DPI awareness on Windows once so Win32 rects match pixels."""
+    global _DPI_INITIALIZED
+    if _DPI_INITIALIZED or sys.platform != "win32":
+        return
+    _DPI_INITIALIZED = True
+    try:
+        import ctypes
+        # DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = -4
+        ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
+    except Exception:
+        try:
+            import ctypes
+            ctypes.windll.user32.SetProcessDPIAware()
+        except Exception:
+            pass
+
+
+def _resolve_win_vk(key: str) -> int:
+    k = key.strip().lower()
+    if k in _WIN_VK:
+        return _WIN_VK[k]
+    if len(k) == 1 and "a" <= k <= "z":
+        return ord(k.upper())
+    if len(k) == 1 and "0" <= k <= "9":
+        return ord(k)
+    raise ValueError(f"Unsupported key for Windows VK trigger: {key!r}")
+
+
+def trigger_hotkey(keys: list[str], settle: float = 0.25, focus_fl: bool = True) -> dict:
+    """Focus FL Studio (optional) and send a layout-independent virtual-key combo."""
+    if sys.platform != "win32":
+        return {
+            "platform": sys.platform,
+            "fl_found": False,
+            "focused": False,
+            "sent_hotkey": False,
+            "shortcut": "+".join(keys),
+            "error": "trigger_hotkey is currently implemented for Windows.",
+        }
+    import ctypes
+
+    vks = [_resolve_win_vk(k) for k in keys]
+    hwnd = find_fl_hwnd()
+    focused = bool(force_focus(hwnd)) if (focus_fl and hwnd) else False
+    if settle > 0:
+        time.sleep(settle)
+    u = ctypes.windll.user32
+    KEYUP = 0x02
+    try:
+        for vk in vks:
+            u.keybd_event(vk, u.MapVirtualKeyW(vk, 0), 0, 0)
+            time.sleep(0.025)
+    finally:
+        for vk in reversed(vks):
+            u.keybd_event(vk, u.MapVirtualKeyW(vk, 0), KEYUP, 0)
+            time.sleep(0.025)
+    return {
+        "platform": "windows",
+        "fl_found": bool(hwnd),
+        "focused": focused,
+        "sent_hotkey": True,
+        "shortcut": "+".join(keys),
+    }
+
+
+def trigger_route_channel_to_mixer(settle: float = 0.25) -> dict:
+    """Send Ctrl+L to route the selected channel to the active mixer track."""
+    return trigger_hotkey(["ctrl", "l"], settle=settle)
+
+
+def trigger_open_piano_roll(settle: float = 0.25) -> dict:
+    """Send F7 to open/focus the Piano Roll for the selected channel."""
+    return trigger_hotkey(["f7"], settle=settle)
+
+
+def trigger_save_project(settle: float = 0.25) -> dict:
+    """Send Ctrl+S to save the active FL Studio project."""
+    return trigger_hotkey(["ctrl", "s"], settle=settle)
+
+
+def trigger_plugin_picker(settle: float = 0.35) -> dict:
+    """Send F8 to open FL Studio's Plugin Picker."""
+    return trigger_hotkey(["f8"], settle=settle)
+
+
+def trigger_export_wav(settle: float = 0.35) -> dict:
+    """Send Ctrl+R to open FL Studio's Wave file export dialog."""
+    return trigger_hotkey(["ctrl", "r"], settle=settle)
+
+
+def type_ascii(text: str, interval: float = 0.03) -> dict:
+    """Type ASCII text via Windows VK codes (letters/digits layout-safe, punctuation via VkKeyScanW)."""
+    if sys.platform != "win32":
+        return {"ok": False, "error": "type_ascii is only supported on Windows."}
+    import ctypes
+
+    u = ctypes.windll.user32
+    KEYUP = 0x02
+    VK_SHIFT = 0x10
+    typed = 0
+    for ch in text:
+        need_shift = False
+        if ch == " ":
+            vk = 0x20
+        elif "a" <= ch.lower() <= "z":
+            vk = ord(ch.upper())
+        elif "0" <= ch <= "9":
+            vk = ord(ch)
+        else:
+            res = u.VkKeyScanW(ord(ch))
+            if res == -1:
+                continue
+            vk = res & 0xFF
+            need_shift = bool((res >> 8) & 1)
+        scan = u.MapVirtualKeyW(vk, 0)
+        if need_shift:
+            u.keybd_event(VK_SHIFT, u.MapVirtualKeyW(VK_SHIFT, 0), 0, 0)
+        try:
+            u.keybd_event(vk, scan, 0, 0)
+            time.sleep(0.015)
+            u.keybd_event(vk, scan, KEYUP, 0)
+        finally:
+            if need_shift:
+                u.keybd_event(VK_SHIFT, u.MapVirtualKeyW(VK_SHIFT, 0), KEYUP, 0)
+        typed += 1
+        if interval > 0:
+            time.sleep(interval)
+    return {"ok": True, "typed": typed}
+
+
+def _set_clipboard_windows(text: str) -> None:
+    """Write Unicode text directly to the Windows clipboard via ctypes (no pyperclip needed)."""
+    import ctypes
+    from ctypes import wintypes
+
+    CF_UNICODETEXT = 13
+    GMEM_MOVEABLE = 0x0002
+
+    user32 = ctypes.windll.user32
+    kernel32 = ctypes.windll.kernel32
+    kernel32.GlobalAlloc.argtypes = [wintypes.UINT, ctypes.c_size_t]
+    kernel32.GlobalAlloc.restype = wintypes.HGLOBAL
+    kernel32.GlobalLock.argtypes = [wintypes.HGLOBAL]
+    kernel32.GlobalLock.restype = ctypes.c_void_p
+    kernel32.GlobalUnlock.argtypes = [wintypes.HGLOBAL]
+    kernel32.GlobalFree.argtypes = [wintypes.HGLOBAL]
+    user32.OpenClipboard.argtypes = [wintypes.HWND]
+    user32.SetClipboardData.argtypes = [wintypes.UINT, wintypes.HANDLE]
+    user32.SetClipboardData.restype = wintypes.HANDLE
+
+    data = text.encode("utf-16-le") + b"\x00\x00"
+    if not user32.OpenClipboard(None):
+        raise OSError("Could not open Windows clipboard")
+    hmem = None
+    try:
+        user32.EmptyClipboard()
+        hmem = kernel32.GlobalAlloc(GMEM_MOVEABLE, len(data))
+        if not hmem:
+            raise MemoryError("GlobalAlloc failed")
+        ptr = kernel32.GlobalLock(hmem)
+        if not ptr:
+            raise MemoryError("GlobalLock failed")
+        try:
+            ctypes.memmove(ptr, data, len(data))
+        finally:
+            kernel32.GlobalUnlock(hmem)
+        if not user32.SetClipboardData(CF_UNICODETEXT, hmem):
+            raise OSError("SetClipboardData failed")
+        hmem = None  # ownership transferred to Windows clipboard
+    finally:
+        if hmem is not None:
+            kernel32.GlobalFree(hmem)
+        user32.CloseClipboard()
+
+
+def paste_text(text: str, settle: float = 0.15) -> dict:
+    """Copy text to clipboard and send Ctrl+V (supports full Unicode file paths)."""
+    if sys.platform != "win32":
+        return {"ok": False, "error": "paste_text is only supported on Windows."}
+    _set_clipboard_windows(text)
+    time.sleep(0.05)
+    return trigger_hotkey(["ctrl", "v"], settle=settle, focus_fl=False)
