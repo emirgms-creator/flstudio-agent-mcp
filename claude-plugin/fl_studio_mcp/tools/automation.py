@@ -456,26 +456,49 @@ def register(mcp: FastMCP) -> None:
             res["pressed_enter"] = True
         return res
 
-    @mcp.tool(annotations={"title": "Load a stock effect onto a Mixer track (F8 Plugin Picker)", **_WR})
+    @mcp.tool(annotations={"title": "Load an effect onto a Mixer track (Mixer Slot -> More plugins)", **_WR})
     def fl_add_stock_effect(
         track: Annotated[int, Field(ge=0, le=125, description="Target Mixer track index (0 = Master).")],
-        plugin_name: Annotated[str, Field(min_length=2, description="Plugin name to search in Plugin Picker, e.g. 'Fruity Parametric EQ 2', 'Fruity Fast Dist', 'Fruity Limiter', 'Fruity Reverb 2'.")],
+        plugin_name: Annotated[str, Field(min_length=2, description="Effect name to search (stock or 3rd-party VST), e.g. 'Fruity Parametric EQ 2', 'Fruity Fast Dist', 'Fruity Limiter', 'Fruity Soft Clipper'.")],
+        slot: Annotated[Optional[int], Field(ge=0, le=9, description="Optional 0-based Mixer slot (0..9). Auto-picks first empty slot if omitted.")] = None,
+        slot_x: Annotated[Optional[int], Field(ge=0, description="Optional override X screen pixel of Mixer FX slot column.")] = None,
+        slot_y_first: Annotated[Optional[int], Field(ge=0, description="Optional override Y screen pixel of Mixer Slot 1.")] = None,
+        slot_step_px: Annotated[int, Field(ge=16, le=80, description="Vertical pixel pitch between Mixer FX slots (default 36 on 1080p).")] = 36,
     ) -> dict:
-        """Load an effect plugin onto a Mixer track via Plugin Picker (F8) + API slot verification.
+        """Load any installed effect plugin (stock or VST) onto a Mixer track via FL's Mixer Slot menu + 'More plugins...' search.
 
-        Selects & focuses the Mixer track, opens FL Studio's Plugin Picker (F8),
-        types `plugin_name`, presses Enter to load it into the first free slot,
-        and verifies via `CMD_PLUGIN_LIST` that a new slot appeared.
+        1. Selects & focuses the target Mixer track via FL API (`CMD_MIXER_SELECT_TRACK`).
+        2. Finds the first empty FX slot (or uses `slot`), clicks that Mixer FX slot bar
+           to open FL's slot menu, selects 'More plugins...' (Down + Enter), types
+           `plugin_name` into the Select effect plugin search box, and presses Enter.
+        3. Verifies via `CMD_PLUGIN_LIST` that the new plugin landed in the slot.
         """
         preview = safety.preview_write(
             tool="add_stock_effect",
-            params={"track": track, "plugin_name": plugin_name},
+            params={"track": track, "plugin_name": plugin_name, "slot": slot},
         )
         if preview is not None:
             return preview
+        if sys.platform not in ("win32", "darwin"):
+            return {"ok": False, "error": "fl_add_stock_effect is supported on Windows and macOS."}
+
         bridge = get_bridge()
         before = bridge.call(protocol.CMD_PLUGIN_LIST, {"track": int(track)})
         before_slots = {s["slot"]: s["name"] for s in before.get("slots", [])}
+
+        target_slot = slot
+        if target_slot is None:
+            for candidate in range(10):
+                if candidate not in before_slots:
+                    target_slot = candidate
+                    break
+        if target_slot is None:
+            return {
+                "ok": False,
+                "verified": False,
+                "track": int(track),
+                "error": f"All 10 FX slots on mixer track {track} are already occupied.",
+            }
 
         sel = bridge.call(
             protocol.CMD_MIXER_SELECT_TRACK,
@@ -484,30 +507,63 @@ def register(mcp: FastMCP) -> None:
         if not sel.get("ok"):
             return {"ok": False, "error": "mixer_select_track failed", "detail": sel}
 
-        trigger_plugin_picker(settle=0.35)
+        bounds = _fl_window_bounds()
+        if bounds is None:
+            return {
+                "ok": False,
+                "verified": False,
+                "track": int(track),
+                "error": "FL Studio window not found; ensure FL Studio is open and visible.",
+            }
+        left, top, right, bottom = bounds
+        click_x = int(slot_x) if slot_x is not None else int(right - 170)
+        base_y = int(slot_y_first) if slot_y_first is not None else int(top + 191)
+        click_y = int(base_y + int(target_slot) * int(slot_step_px))
+        if not (left <= click_x < right and top <= click_y < bottom):
+            return {
+                "ok": False,
+                "verified": False,
+                "track": int(track),
+                "error": f"Computed Mixer slot coordinate ({click_x}, {click_y}) is outside FL window bounds {bounds}.",
+            }
+
+        focus_fl_window()
+        time.sleep(0.2)
+        # Ensure Mixer is focused and click the target FX slot bar
+        mouse_click(click_x, click_y, button="left", double=False)
         time.sleep(0.35)
+        # First menu item is 'More plugins...' -> Down + Enter opens 'Select effect plugin' search dialog
+        trigger_hotkey(["down"], settle=0.05, focus_fl=False)
+        time.sleep(0.1)
+        trigger_hotkey(["enter"], settle=0.05, focus_fl=False)
+        time.sleep(0.75)
+        # Search box is focused by default; type plugin_name and press Enter to load
         type_ascii(plugin_name, interval=0.025)
-        time.sleep(0.45)
-        trigger_hotkey(["enter"], settle=0.1, focus_fl=False)
+        time.sleep(0.4)
+        trigger_hotkey(["enter"], settle=0.08, focus_fl=False)
         time.sleep(0.95)
 
         after = bridge.call(protocol.CMD_PLUGIN_LIST, {"track": int(track)})
         after_slots = {s["slot"]: s["name"] for s in after.get("slots", [])}
         added = [
-            {"slot": slot, "name": name}
-            for slot, name in sorted(after_slots.items())
-            if slot not in before_slots
+            {"slot": s, "name": name}
+            for s, name in sorted(after_slots.items())
+            if s not in before_slots or before_slots.get(s) != name
         ]
         if not added:
-            # Dismiss picker if it stayed open
+            # Dismiss any open dialog/menu cleanly
+            trigger_hotkey(["esc"], settle=0.1, focus_fl=False)
+            time.sleep(0.1)
             trigger_hotkey(["esc"], settle=0.1, focus_fl=False)
             return {
                 "ok": False,
                 "verified": False,
                 "track": int(track),
+                "target_slot": int(target_slot),
+                "clicked": {"x": click_x, "y": click_y},
                 "plugin_name": plugin_name,
                 "slots_after": after.get("slots", []),
-                "hint": "No new effect slot appeared. Ensure no modal dialog is open and the exact name exists in Plugin Picker (F8).",
+                "hint": "No new effect slot appeared. Ensure the Mixer window is visible/maximized (F9) with the FX rack on the right, and the exact plugin name exists in 'More plugins...'.",
             }
         req_low = plugin_name.lower()
         name_matched = any(req_low in (a["name"] or "").lower() for a in added)
@@ -516,6 +572,7 @@ def register(mcp: FastMCP) -> None:
             "verified": True,
             "name_matched": name_matched,
             "track": int(track),
+            "target_slot": int(target_slot),
             "requested": plugin_name,
             "added": added,
             "slots": after.get("slots", []),

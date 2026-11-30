@@ -84,9 +84,9 @@ def register(mcp: FastMCP) -> None:
                 "installed_effects_by_role": owned,
                 "guidance": (
                     "1) CONFIGURE: after the user oks, apply each 'configure_now' step's "
-                    "apply(tool,args) on the plugins ALREADY loaded. 2) SUGGEST ADDS: for each "
-                    "'missing_roles' entry, recommend a plugin the user OWNS from "
-                    "installed_effects_by_role (pick the best fit -- apply your own plugin "
-                    "knowledge, the buckets are rough) and tell them to ADD it to the track "
-                    "(FL can't load plugins via the API). They re-run to configure it once added. "
-                    "Nothing applied here.")}
+                    "apply(tool,args) on the plugins ALREADY loaded. 2) LOAD MISSING: for each "
+                    "'missing_roles' entry, pick a plugin the user OWNS from "
+                    "installed_effects_by_role and load it automatically with "
+                    "fl_stock_loader(action='add_effect', params={'track': %d, 'plugin_name': '<name>'}) "
+                    "(or fl_add_stock_effect in full mode), then re-run fl_setup_chain to configure it. "
+                    "Nothing applied here." % track)}

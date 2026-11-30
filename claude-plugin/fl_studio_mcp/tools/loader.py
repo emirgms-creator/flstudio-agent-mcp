@@ -40,10 +40,12 @@ def describe_load_limitation(name: str, as_generator: bool) -> dict:
             "So it is intentionally NOT performed automatically here.",
         ],
         "recommended": [
-            "Load '%s' manually into %s, then control it fully via the plugin "
+            "Use fl_stock_loader(action='add_instrument', params={'plugin_name': '%s'}) "
+            "or fl_stock_loader(action='add_effect', params={'track': <track>, 'plugin_name': '%s'}) "
+            "(full mode: fl_add_stock_instrument / fl_add_stock_effect) for automated UI loading "
+            "with API verification on Windows and macOS." % (name, name),
+            "Or load '%s' manually into %s, then control it fully via the plugin "
             "tools." % (name, where),
-            "Or keep a TEMPLATE project with your go-to instruments/effects "
-            "pre-loaded; the server controls everything in it immediately.",
         ],
         "after_loading": (
             "Once loaded, confirm with fl_plugin_list(track) for an effect, or "

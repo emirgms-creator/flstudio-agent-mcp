@@ -222,3 +222,57 @@ async def test_setup_chain_no_shadowing_bug(monkeypatch):
 
     assert res.data["ok"] is True
     assert res.data["chain_type"] == "vocal"
+
+
+@pytest.mark.asyncio
+async def test_add_stock_effect_uses_mixer_slot_menu_and_verifies(monkeypatch):
+    events = []
+
+    class FakeBridge:
+        def __init__(self):
+            self.slots = [{"slot": 0, "name": "Fruity Parametric EQ 2"}]
+
+        def call(self, command, params=None):
+            params = params or {}
+            if command == "plugin_list":
+                return {"slots": list(self.slots)}
+            if command == "mixer_select_track":
+                events.append(("select_track", params["track"]))
+                return {"ok": True, "track": params["track"]}
+            raise AssertionError(f"Unexpected command: {command}")
+
+    bridge = FakeBridge()
+    monkeypatch.setattr(connection, "_bridge", bridge)
+    monkeypatch.setattr(automation, "_fl_window_bounds", lambda: (0, 0, 1920, 1020))
+    monkeypatch.setattr(automation, "focus_fl_window", lambda: True)
+    monkeypatch.setattr(automation.time, "sleep", lambda *_: None)
+
+    def fake_click(x, y, button="left", double=False):
+        events.append(("click", x, y, button))
+
+    def fake_hotkey(keys, **_kw):
+        events.append(("hotkey", keys))
+        if keys == ["enter"] and ("type", "Fruity Fast Dist") in events:
+            bridge.slots.append({"slot": 1, "name": "Fruity Fast Dist"})
+        return {"sent_hotkey": True}
+
+    def fake_type(text, **_kw):
+        events.append(("type", text))
+        return {"ok": True, "typed": len(text)}
+
+    monkeypatch.setattr(automation, "mouse_click", fake_click)
+    monkeypatch.setattr(automation, "trigger_hotkey", fake_hotkey)
+    monkeypatch.setattr(automation, "type_ascii", fake_type)
+    safety.set_dry_run(False)
+
+    async with Client(build_server()) as client:
+        res = await client.call_tool("fl_add_stock_effect", {"track": 5, "plugin_name": "Fruity Fast Dist"})
+
+    assert res.data["ok"] is True
+    assert res.data["verified"] is True
+    assert res.data["name_matched"] is True
+    assert res.data["target_slot"] == 1
+    assert ("click", 1750, 227, "left") in events
+    assert ("hotkey", ["down"]) in events
+    assert ("type", "Fruity Fast Dist") in events
+
