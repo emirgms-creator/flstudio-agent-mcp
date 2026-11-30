@@ -72,6 +72,7 @@ async def test_distortion_intent_uses_safe_write_group_and_rolls_back(monkeypatc
             raise AssertionError(f"Unexpected command: {command}")
 
     bridge = FakeBridge()
+    monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.setattr(connection, "_bridge", bridge)
     monkeypatch.setattr(safety, "_DIR", tmp_path)
     monkeypatch.setattr(safety, "_PATH", tmp_path / "log.jsonl")
@@ -130,6 +131,7 @@ async def test_setup_sidechain_sets_zero_level_and_configures_limiter(monkeypatc
             raise AssertionError(f"Unexpected command: {command}")
 
     bridge = FakeBridge()
+    monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.setattr(connection, "_bridge", bridge)
     monkeypatch.setattr(safety, "_DIR", tmp_path)
     monkeypatch.setattr(safety, "_PATH", tmp_path / "log.jsonl")
@@ -242,6 +244,7 @@ async def test_add_stock_effect_uses_mixer_slot_menu_and_verifies(monkeypatch):
             raise AssertionError(f"Unexpected command: {command}")
 
     bridge = FakeBridge()
+    monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.setattr(connection, "_bridge", bridge)
     monkeypatch.setattr(automation, "_fl_window_bounds", lambda: (0, 0, 1920, 1020))
     monkeypatch.setattr(automation, "focus_fl_window", lambda: True)
