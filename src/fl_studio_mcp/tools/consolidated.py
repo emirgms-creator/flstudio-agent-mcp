@@ -439,14 +439,19 @@ def register_consolidated(mcp: FastMCP, fns: dict[str, Callable[..., Any]]) -> N
     _WORKSPACE_MAP = {
         "list_templates": "fl_list_beat_templates",
         "setup": "fl_setup_beat_workspace",
+        "generate_flp": "fl_generate_flp_template",
+        "install_flp_templates": "fl_install_flp_templates",
     }
 
-    @mcp.tool(annotations={"title": "One-command genre beat workspace setup", **_WR})
+    @mcp.tool(annotations={"title": "One-command genre beat workspace setup & zero-drift .flp templates", **_WR})
     def fl_beat_workspace(
-        action: Annotated[Literal["list_templates", "setup"], Field(description="Beat workspace action.")],
-        params: Annotated[dict[str, Any] | None, Field(description="setup={'genre':'trap|drill|boombap|lofi|afro','bpm':134,'route_buses':True,'setup_silent_sidechain':True}.")] = None,
+        action: Annotated[
+            Literal["list_templates", "setup", "generate_flp", "install_flp_templates"],
+            Field(description="Beat workspace action."),
+        ],
+        params: Annotated[dict[str, Any] | None, Field(description="setup={'genre','bpm','route_buses','setup_silent_sidechain'} | generate_flp={'genre','bpm','output_path','custom_clips','custom_markers','open_in_fl'} | install_flp_templates={'target_dir'}.")] = None,
     ) -> dict:
-        """List genre beat blueprints or configure BPM, Mixer names/colors, Drum/Melody buses, and silent sidechain in one call."""
+        """List genre blueprints, configure live Mixer/buses/sidechain, or generate/install grid-locked `.flp` arrangement templates (zero mouse-click Playlist drift)."""
         return _dispatch(fns, _WORKSPACE_MAP, action, params)
 
     # 19. Stock instrument & effect loader (F8 Plugin Picker)

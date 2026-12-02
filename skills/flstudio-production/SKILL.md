@@ -19,10 +19,18 @@ This skill orchestrates the `flstudio-agent-mcp` server for end-to-end music pro
 
 Follow this exact sequence when asked to build a beat from scratch without manual intervention:
 
-### Step A — Workspace Setup (1 Call, Trial & Full Safe)
-- Inspect available genres if needed: `fl_beat_workspace(action="list_templates")`.
-- Run `fl_beat_workspace(action="setup", params={"genre": "trap" | "drill" | "boombap" | "lofi" | "afro", "bpm": <bpm>, "route_buses": true, "setup_silent_sidechain": true})`.
-  - Sets BPM, renames & color-codes 10 Mixer tracks (Kick, Snare, Hats, Perc, 808, Melodies, Drum Bus 10, Melody Bus 11), disconnects routed channels from Master into their Bus, and creates a **0% silent Kick (1) → 808 (5) sidechain route** (`level=0.0`).
+### Step A — Zero-Drift `.flp` Template & Workspace Setup
+- **Preferred (Zero Playlist Alignment Drift — Full FL Studio):**
+  - Generate and open a native `.flp` project with sub-tick exact Playlist clips, named Patterns (`1: MELODY_MAIN`, `2: MELODY_COUNTER`, `3: PAD_ATMOS`, `4: 808_BASS`, `5: DRUMS_MAIN`, `6: DRUMS_VAR`, `7: FX_TRANSITIONS`), named Playlist Tracks, and section Markers (`INTRO`, `HOOK 1`, `VERSE 1`, `HOOK 2`, `OUTRO`):
+    `fl_beat_workspace(action="generate_flp", params={"genre": "trap" | "drill" | "boombap" | "lofi" | "afro", "bpm": <bpm>, "open_in_fl": true})`.
+  - **Custom arrangements:** You are NOT limited to the 5 presets — pass `custom_clips` (`[{"pattern": 1, "track": 1, "start_bar": 1, "length_bars": 8}, ...]`) and `custom_markers` (`[{"bar": 1, "name": "INTRO"}, ...]`) with any `bpm` to build any custom song structure with zero alignment drift.
+  - To install all 5 templates into FL Studio's **File → New from template → FLStudioMCP** menu once:
+    `fl_beat_workspace(action="install_flp_templates")`.
+  - Then simply fill Patterns 1–7 with notes/steps — **no mouse-click Playlist placement needed!**
+- **Workspace Mixer Setup (1 Call, Trial & Full Safe):**
+  - Inspect available genres if needed: `fl_beat_workspace(action="list_templates")`.
+  - Run `fl_beat_workspace(action="setup", params={"genre": "trap" | "drill" | "boombap" | "lofi" | "afro", "bpm": <bpm>, "route_buses": true, "setup_silent_sidechain": true})`.
+    - Sets BPM, renames & color-codes 10 Mixer tracks (Kick, Snare, Hats, Perc, 808, Melodies, Drum Bus 10, Melody Bus 11), disconnects routed channels from Master into their Bus, and creates a **0% silent Kick (1) → 808 (5) sidechain route** (`level=0.0`).
 
 ### Step B — Drum Samples & Instruments
 - Discover stock samples on disk (version-agnostic across FL 2024–2027+):

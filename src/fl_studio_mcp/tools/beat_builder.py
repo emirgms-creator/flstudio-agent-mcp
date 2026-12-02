@@ -6,7 +6,7 @@
 """
 from __future__ import annotations
 
-from typing import Annotated, Literal, Optional
+from typing import Annotated, Any, Literal, Optional
 
 from fastmcp import FastMCP
 from pydantic import Field
@@ -14,6 +14,7 @@ from pydantic import Field
 from .. import protocol, safety
 from ..connection import get_bridge
 from ..music import beat_templates as bt
+from ..music import flp_templates as flpt
 from .color import parse_color
 
 
@@ -147,3 +148,55 @@ def register(mcp: FastMCP) -> None:
                 "Use fl_add_stock_effect to add starter_fx, then write patterns & arrange on Playlist.",
             ],
         }
+
+    @mcp.tool(annotations={"title": "Generate a zero-drift grid-locked .flp arrangement template", **_WR})
+    def fl_generate_flp_template(
+        genre: Annotated[
+            Literal["trap", "drill", "boombap", "lofi", "afro"],
+            Field(description="Genre arrangement template to generate."),
+        ] = "trap",
+        bpm: Annotated[Optional[float], Field(ge=40.0, le=240.0, description="Optional BPM override.")] = None,
+        output_path: Annotated[Optional[str], Field(description="Optional destination .flp file path (defaults to FL Studio's Templates/FLStudioMCP folder).")] = None,
+        custom_clips: Annotated[Optional[list[dict[str, Any]]], Field(description="Optional custom Playlist clips list: [{pattern, track, start_bar, length_bars}].")] = None,
+        custom_markers: Annotated[Optional[list[dict[str, Any]]], Field(description="Optional custom section markers list: [{bar, name}].")] = None,
+        open_in_fl: Annotated[bool, Field(description="If True, immediately launch the generated .flp in FL Studio.")] = False,
+    ) -> dict:
+        """Generate a native FL Studio `.flp` project file with sub-tick exact Playlist clips, named Patterns, named Playlist Tracks, and section Markers — eliminating mouse-click Playlist alignment drift."""
+        preview = safety.preview_write(
+            tool="generate_flp_template",
+            params={
+                "genre": genre,
+                "bpm": bpm,
+                "output_path": output_path,
+                "open_in_fl": open_in_fl,
+            },
+        )
+        if preview is not None:
+            return preview
+
+        res = flpt.generate_genre_flp(
+            genre,
+            output_path=output_path,
+            bpm=bpm,
+            custom_clips=custom_clips,
+            custom_markers=custom_markers,
+        )
+        if not res.get("ok"):
+            return res
+
+        if open_in_fl:
+            res["launch"] = flpt.open_flp_in_fl_studio(res["output_path"])
+        return res
+
+    @mcp.tool(annotations={"title": "Install all 5 grid-locked genre .flp templates into FL Studio", **_WR})
+    def fl_install_flp_templates(
+        target_dir: Annotated[Optional[str], Field(description="Optional directory (defaults to Documents/Image-Line/FL Studio/Projects/Templates/FLStudioMCP).")] = None,
+    ) -> dict:
+        """Generate and install all 5 genre `.flp` templates (trap, drill, boombap, lofi, afro) with exact Playlist arrangements so they appear under FL Studio's File -> New from template -> FLStudioMCP."""
+        preview = safety.preview_write(
+            tool="install_flp_templates",
+            params={"target_dir": target_dir},
+        )
+        if preview is not None:
+            return preview
+        return flpt.install_all_genre_templates(target_dir=target_dir)

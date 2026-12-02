@@ -9,14 +9,14 @@ from fl_studio_mcp.server import build_server
 
 
 @pytest.mark.asyncio
-async def test_compact_mode_exposes_22_tools_and_full_mode_121():
+async def test_compact_mode_exposes_22_tools_and_full_mode_123():
     async with Client(build_server(mode="compact")) as compact_client:
         compact_tools = await compact_client.list_tools()
     async with Client(build_server(mode="full")) as full_client:
         full_tools = await full_client.list_tools()
 
     assert len(compact_tools) == 22
-    assert len(full_tools) == 121
+    assert len(full_tools) == 123
     names = {t.name for t in compact_tools}
     assert {"fl_ping", "fl_status", "fl_transport", "fl_mixer", "fl_channel",
             "fl_routing", "fl_piano_roll", "fl_arranger", "fl_samples",
